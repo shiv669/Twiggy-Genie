@@ -5,6 +5,12 @@ from psycopg.rows import dict_row
 
 def connect():
     options = {'row_factory': dict_row, 'connect_timeout': 5}
+    if os.getenv('TWIGGY_ENV') == 'production':
+        if not os.getenv('DATABASE_URL'):
+            raise RuntimeError('DATABASE_URL is required in production')
+        certificate = os.getenv('PGSSLROOTCERT', '/app/certs/rds-ap-southeast-2.crt')
+        return psycopg.connect(os.environ['DATABASE_URL'], sslmode='verify-full',
+                               sslrootcert=certificate, **options)
     if os.getenv('DATABASE_URL'):
         return psycopg.connect(os.environ['DATABASE_URL'], **options)
     return psycopg.connect(

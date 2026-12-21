@@ -16,3 +16,7 @@ coverage/
 *.pem
 
 .ven/
+
+tools/
+aws/*.secrets.clixml
+aws/*.private.json

@@ -8,6 +8,7 @@ from typing import Annotated
 from fastapi import Depends, FastAPI, Header, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
+import psycopg
 from pydantic import BaseModel, ConfigDict, Field
 
 from api import parse_request, search
@@ -166,12 +167,19 @@ async def limits(request: Request, call_next):
 
 @app.get('/health')
 def health():
-    return {'status':'ok','database':'postgresql','restaurant_count':len(rows('restaurants'))}
+    try:
+        return {'status':'ok','database':'postgresql','restaurant_count':len(rows('restaurants'))}
+    except (psycopg.Error, OSError, RuntimeError):
+        return JSONResponse(status_code=503, content={'status':'unavailable'})
 
 
 @app.get('/ready')
 def ready():
-    return {'status':'ready','restaurant_count':len(rows('restaurants'))}
+    try:
+        count = len(rows('restaurants'))
+    except (psycopg.Error, OSError, RuntimeError):
+        return JSONResponse(status_code=503, content={'status':'unavailable'})
+    return {'status':'ready','restaurant_count':count}
 
 
 @app.get('/api/catalogue/search')
