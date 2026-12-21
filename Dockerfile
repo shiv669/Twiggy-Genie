@@ -1,12 +1,12 @@
-FROM python:3.12.12-slim-bookworm
+FROM python:3.12.16-slim-bookworm
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
     PORT=8000
 
 WORKDIR /app
-COPY requirements.txt /app/requirements.txt
-RUN python -m pip install --no-cache-dir --disable-pip-version-check -r requirements.txt \
+COPY requirements-linux.lock /app/requirements-linux.lock
+RUN python -m pip install --no-cache-dir --disable-pip-version-check -r requirements-linux.lock \
     && useradd --system --uid 10001 --create-home twiggy
 
 COPY --chown=twiggy:twiggy src /app/src

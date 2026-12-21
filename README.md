@@ -19,6 +19,11 @@ psql -h 127.0.0.1 -p 55432 -U twiggy -d postgres -v ON_ERROR_STOP=1 -f migration
 
 For Linux deployment, install `requirements.txt` and use `python -m uvicorn server:app --app-dir src --host 0.0.0.0 --port $PORT`. Psycopg's binary extra resolves a wheel for the target platform; no Windows wheel is pinned. Migrations and seeding are separate deployment steps. Public deployment is unverified.
 
+Phase 4 local container preparation uses [Dockerfile](Dockerfile), versioned [scripts/migrate.py](scripts/migrate.py), and a separate [database bootstrap](scripts/bootstrap.py). The AWS runbook is [aws/README.md](aws/README.md). The public URL remains pending operator approval and resource creation. Production requires `TWIGGY_ENV=production`, an explicit `DATABASE_URL`, and certificate-verified PostgreSQL TLS. The restricted application role cannot run migrations. The Lightsail container runs as a nonroot Linux user with one Uvicorn worker.
+The container installs pinned Linux dependencies from [requirements-linux.lock](requirements-linux.lock); [requirements.txt](requirements.txt) remains the cross-platform direct dependency list.
+
+For evaluators after deployment: request a fresh bearer token from `POST <public-base-url>/api/eval/token` with `{"diet":"veg","allergens":["peanut"],"city":"Bengaluru","budget":500}`. Connect an MCP client to `<public-base-url>/mcp` and send `Authorization: Bearer <returned-token>` on every request. Each token creates a separate simulated user; no shared token belongs in this repository. The exact public base URL will be recorded after deployment.
+
 ## HTTP contracts
 
 All mutating routes accept JSON and reject unknown fields. Bearer tokens go in `Authorization`, never URLs. Monetary amounts are integer rupees. Registration uses Argon2id password hashes. Sessions use random opaque tokens, stored only as SHA256 hashes, expiring after 24 hours and revocable by logout.

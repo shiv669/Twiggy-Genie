@@ -1,0 +1,136 @@
+param(
+    [Parameter(Mandatory=$true)][string]$ApprovalPhrase
+)
+$ErrorActionPreference = 'Stop'
+$region = 'ap-southeast-2'
+$account = '642804682752'
+$serviceName = 'twiggy-genie-api'
+$databaseName = 'twiggy-genie-db'
+$secretFile = Join-Path $PSScriptRoot '.secrets.clixml'
+if ($ApprovalPhrase -ne 'CREATE TWIGGY $30/MONTH') { throw 'Approval phrase does not match the reviewed resource plan' }
+$identity = aws sts get-caller-identity --region $region --output json | ConvertFrom-Json
+if ($LASTEXITCODE -ne 0 -or $identity.Account -ne $account) { throw 'Unexpected AWS account' }
+Set-Location (Resolve-Path (Join-Path $PSScriptRoot '..'))
+$commit = (git rev-parse HEAD).Trim()
+if ($LASTEXITCODE -ne 0 -or (git status --porcelain)) { throw 'Commit and review all source changes before deployment' }
+$version = $commit.Substring(0,12)
+$plugin = Join-Path (Get-Location) 'tools\lightsailctl.exe'
+if (-not (Test-Path $plugin)) { throw 'Download official lightsailctl into tools\lightsailctl.exe first' }
+$env:PATH = (Split-Path $plugin) + [IO.Path]::PathSeparator + $env:PATH
+
+function New-HexSecret {
+    $bytes = New-Object byte[] 32
+    $rng = [Security.Cryptography.RandomNumberGenerator]::Create()
+    try { $rng.GetBytes($bytes) } finally { $rng.Dispose() }
+    return ([BitConverter]::ToString($bytes)).Replace('-', '').ToLowerInvariant()
+}
+function From-Secure([Security.SecureString]$value) {
+    $pointer = [Runtime.InteropServices.Marshal]::SecureStringToBSTR($value)
+    try { return [Runtime.InteropServices.Marshal]::PtrToStringBSTR($pointer) }
+    finally { [Runtime.InteropServices.Marshal]::ZeroFreeBSTR($pointer) }
+}
+function Invoke-LightsailJson([string]$operation, [object]$payload) {
+    $path = Join-Path $env:TEMP ('twiggy-' + [guid]::NewGuid().ToString('N') + '.json')
+    try {
+        [IO.File]::WriteAllText($path, ($payload | ConvertTo-Json -Depth 12 -Compress), (New-Object Text.UTF8Encoding($false)))
+        & aws lightsail $operation --region $region --cli-input-json ('file://' + $path) --output json > $null
+        if ($LASTEXITCODE -ne 0) { throw "Lightsail $operation failed" }
+    } finally { Remove-Item -LiteralPath $path -ErrorAction SilentlyContinue }
+}
+function Read-Services {
+    $result = aws lightsail get-container-services --region $region --output json | ConvertFrom-Json
+    if ($LASTEXITCODE -ne 0) { throw 'Could not read container services' }
+    return @($result.containerServices | Where-Object { $_.containerServiceName -eq $serviceName })
+}
+function Read-Databases {
+    $result = aws lightsail get-relational-databases --region $region --output json | ConvertFrom-Json
+    if ($LASTEXITCODE -ne 0) { throw 'Could not read relational databases' }
+    return @($result.relationalDatabases | Where-Object { $_.name -eq $databaseName })
+}
+function Wait-For([scriptblock]$probe, [string]$label) {
+    for ($attempt=0; $attempt -lt 60; $attempt++) {
+        $result = & $probe
+        if ($result -eq 'READY') { return }
+        if ($result -match 'FAILED|ERROR') { throw "$label entered failure state: $result" }
+        Start-Sleep -Seconds 10
+    }
+    throw "$label did not become ready within ten minutes"
+}
+
+$existingService = @(Read-Services)
+$existingDatabase = @(Read-Databases)
+if (-not (Test-Path $secretFile)) {
+    if ($existingDatabase.Count -gt 0) { throw 'Database exists but local encrypted Twiggy secrets are missing' }
+    @{master=(ConvertTo-SecureString (New-HexSecret) -AsPlainText -Force);
+      app=(ConvertTo-SecureString (New-HexSecret) -AsPlainText -Force)} | Export-Clixml -LiteralPath $secretFile
+}
+$secrets = Import-Clixml -LiteralPath $secretFile
+$master = From-Secure $secrets.master
+$appPassword = From-Secure $secrets.app
+if ($existingDatabase.Count -eq 0) {
+    Invoke-LightsailJson 'create-relational-database' @{
+        relationalDatabaseName=$databaseName; relationalDatabaseBlueprintId='postgres_16';
+        relationalDatabaseBundleId='micro_2_0'; masterDatabaseName='twiggy';
+        masterUsername='twiggyadmin'; masterUserPassword=$master; publiclyAccessible=$false;
+        tags=@(@{key='Project';value='TwiggyGenie'},@{key='Environment';value='Development'})
+    }
+}
+if ($existingService.Count -eq 0) {
+    & aws lightsail create-container-service --region $region --service-name $serviceName --power small --scale 1 --tags 'key=Project,value=TwiggyGenie' 'key=Environment,value=Development' --query 'containerService.containerServiceName' --output text > $null
+    if ($LASTEXITCODE -ne 0) { throw 'Container service creation failed' }
+}
+Wait-For { $item=@(Read-Databases)[0]; if ($item.state -eq 'available') {'READY'} else {$item.state} } 'Twiggy database'
+Wait-For { $item=@(Read-Services)[0]; if ($item.state -eq 'READY') {'READY'} else {$item.state} } 'Twiggy container service'
+$database = @(Read-Databases)[0]
+if ($database.publiclyAccessible) { throw 'Twiggy database is publicly accessible; refusing deployment' }
+$dbHost = $database.masterEndpoint.address
+if (-not $dbHost) { throw 'Twiggy database endpoint is missing' }
+$service = @(Read-Services)[0]
+$publicUrl = [string]$service.url
+if (-not $publicUrl.StartsWith('https://')) { throw 'Managed HTTPS service URL is unavailable' }
+$hostName = ([uri]$publicUrl).Host
+
+docker build --tag "twiggy-genie-api:$version" . > $null
+if ($LASTEXITCODE -ne 0) { throw 'Docker build failed' }
+$push = aws lightsail push-container-image --region $region --service-name $serviceName --label "twiggy-$version" --image "twiggy-genie-api:$version" --output json | ConvertFrom-Json
+if ($LASTEXITCODE -ne 0 -or -not $push.image.image) { throw 'Image push failed' }
+$image = $push.image.image
+$common = @{PORT='8000';TWIGGY_ENV='production';PGSSLROOTCERT='/app/certs/rds-ap-southeast-2.crt'}
+$masterEnv = $common.Clone()
+$masterEnv.DATABASE_URL = "postgresql://twiggyadmin:$master@${dbHost}:5432/twiggy"
+$masterEnv.TWIGGY_APP_PASSWORD = $appPassword
+Invoke-LightsailJson 'create-container-service-deployment' @{
+    serviceName=$serviceName;
+    containers=@{bootstrap=@{image=$image;command=@('sh','-c','python scripts/bootstrap.py && sleep 3600');environment=$masterEnv}}
+}
+$booted = $false
+for ($attempt=0; $attempt -lt 40; $attempt++) {
+    $lines = aws lightsail get-container-log --region $region --service-name $serviceName --container-name bootstrap --query 'logEvents[].message' --output text 2>$null
+    if ($lines -match 'BOOTSTRAP_COMPLETE restaurants=120 dishes=3000 users=0 orders=0') { $booted=$true; break }
+    Start-Sleep -Seconds 10
+}
+if (-not $booted) { throw 'Bootstrap completion was not observed; inspect Twiggy deployment logs before proceeding' }
+$application = $common.Clone()
+$application.DATABASE_URL = "postgresql://twiggy_app:$appPassword@${dbHost}:5432/twiggy"
+$application.MCP_ALLOWED_HOSTS = $hostName
+$application.MCP_ALLOWED_ORIGINS = 'http://localhost:6274,http://127.0.0.1:6274'
+Invoke-LightsailJson 'create-container-service-deployment' @{
+    serviceName=$serviceName;
+    containers=@{api=@{image=$image;environment=$application;ports=@{'8000'='HTTP'}}};
+    publicEndpoint=@{containerName='api';containerPort=8000;healthCheck=@{
+        healthyThreshold=2;unhealthyThreshold=2;timeoutSeconds=5;intervalSeconds=10;
+        path='/ready';successCodes='200'}}
+}
+$ready = $false
+for ($attempt=0; $attempt -lt 60; $attempt++) {
+    try {
+        $reply = Invoke-WebRequest -Uri ($publicUrl.TrimEnd('/') + '/ready') -UseBasicParsing -TimeoutSec 8
+        if ($reply.StatusCode -eq 200) { $ready=$true;break }
+    } catch {}
+    Start-Sleep -Seconds 10
+}
+if (-not $ready) { throw 'Public readiness did not pass within ten minutes; inspect Twiggy logs' }
+$evidence = @{account=$account;region=$region;service=$serviceName;database=$databaseName;
+    sourceCommit=$commit;image=$image;url=$publicUrl;deployedAt=(Get-Date).ToUniversalTime().ToString('o')}
+$evidence | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $PSScriptRoot 'deployment.json') -Encoding UTF8
+Write-Output "TWIGGY_DEPLOYED $publicUrl source=$commit image=$image"

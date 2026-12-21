@@ -34,7 +34,11 @@ async def lifespan(_):
         yield
 
 
-app = FastAPI(title='Twiggy Commerce API', version='0.3.0', lifespan=lifespan)
+production = os.getenv('TWIGGY_ENV') == 'production'
+app = FastAPI(title='Twiggy Commerce API', version='0.3.0', lifespan=lifespan,
+              docs_url=None if production else '/docs',
+              redoc_url=None if production else '/redoc',
+              openapi_url=None if production else '/openapi.json')
 attempts = defaultdict(deque)
 attempt_lock = threading.Lock()
 
