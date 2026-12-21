@@ -81,7 +81,7 @@ def execute(ctx: Context, tool: str, operation, *, mutation=False):
         logger.info(json.dumps({'request_id': request_id, 'tool': tool, 'outcome': code,
                                 'duration_ms': round((time.perf_counter()-started)*1000, 2),
                                 'cart_revision_before': before, 'cart_revision_after': after,
-                                'mutation_committed': bool(mutation and code in ('OK', 'ORDER_PLACED')),
+                                'mutation_committed': None if tool == 'track_order' else bool(mutation and code in ('OK', 'ORDER_PLACED', 'CANCELLED')),
                                 'database_mutations': None if mutation else 0}))
 
 
@@ -216,7 +216,7 @@ def place_order(ctx: Context, confirmation_id: Annotated[str | None, Field(min_l
 @mcp.tool(annotations=Write)
 def track_order(ctx: Context, order_id: Annotated[str, Field(min_length=1, max_length=64)]) -> Outcome:
     """Read an owned simulated order and persist any time-based status progression. No cart mutation occurs."""
-    return execute(ctx, 'track_order', lambda uid: commerce_track_order(uid, order_id))
+    return execute(ctx, 'track_order', lambda uid: commerce_track_order(uid, order_id), mutation=True)
 
 
 @mcp.tool(annotations=Destructive)
