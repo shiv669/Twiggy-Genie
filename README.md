@@ -1,6 +1,6 @@
 # Twiggy Genie
 
-The original catalogue remains in `twiggy_genie_v1`. Phase 2 adds authenticated commerce to the Phase 1 audit, seed and eligibility engine. Orders and delivery states are simulations; no restaurant receives them.
+The original catalogue remains in `twiggy_genie_v1`. Authenticated commerce and the eight-tool remote MCP endpoint share the same PostgreSQL domain functions. Orders and delivery states are simulations; no restaurant receives them.
 
 Use Python 3.12 and PostgreSQL. Install `requirements-dev.txt` in a virtual environment. Set `DATABASE_URL` or the `PGHOST`, `PGPORT`, `PGUSER`, `PGPASSWORD`, `PGDATABASE` variables in `.env.example`.
 
@@ -12,6 +12,9 @@ psql -h 127.0.0.1 -p 55432 -U twiggy -d postgres -v ON_ERROR_STOP=1 -f migration
 .\.ven\Scripts\python.exe -m uvicorn server:app --app-dir src --host 127.0.0.1 --port 3001 --no-access-log
 .\.ven\Scripts\python.exe -m pytest -q tests\test_phase2.py
 .\.ven\Scripts\python.exe scripts\oracle.py
+.\.ven\Scripts\python.exe scripts\mcp_smoke.py
+.\.ven\Scripts\python.exe scripts\mcp_acceptance.py
+.\.ven\Scripts\python.exe scripts\mcp_security.py
 ```
 
 For Linux deployment, install `requirements.txt` and use `python -m uvicorn server:app --app-dir src --host 0.0.0.0 --port $PORT`. Psycopg's binary extra resolves a wheel for the target platform; no Windows wheel is pinned. Migrations and seeding are separate deployment steps. Public deployment is unverified.
@@ -39,7 +42,7 @@ All mutating routes accept JSON and reject unknown fields. Bearer tokens go in `
 | GET | `/api/orders/{order_id}` | none |
 | POST | `/api/orders/{order_id}/cancel` | none |
 
-`GET /health`, `GET /api/catalogue/search`, and `GET /api/restaurants/{id}/menu` retain Phase 1 behavior. Search filters include city, diet, comma separated allergens, budget, quantity, spice, ratings, cuisine, preparation time and ETA. Search and menu omit restaurant descriptions.
+`GET /health`, `GET /ready`, `GET /api/catalogue/search`, and `GET /api/restaurants/{id}/menu` retain Phase 1 behavior. Search filters include city, diet, comma separated allergens, budget, quantity, spice, ratings, cuisine, preparation time and ETA. Search and menu omit restaurant descriptions.
 
 One cart contains dishes from one restaurant. Mixing restaurants returns `MULTIPLE_RESTAURANTS` without changing the cart. A mutation's `budget` sets an explicit cart spending limit; otherwise the profile default applies. It does not change the profile. Quantity is 1–20 per dish.
 
@@ -49,4 +52,25 @@ Preview returns a random confirmation ID, ten minute expiry and authoritative sn
 
 Statuses progress from `PLACED` to `ACCEPTED` at two minutes, `PREPARING` at five, `OUT_FOR_DELIVERY` at `max(10, ETA-10)`, and `DELIVERED` at `max(11, ETA)` minutes. Tracking persists due transitions and history in PostgreSQL, so restarts do not reset progress. Cancellation is allowed only while placed or accepted. The clock is injectable for tests.
 
-The official MCP transport and Genie client remain outside Phase 2. Catalogue allergen labels are used as supplied; an unknown label fails closed, but an unlisted ingredient cannot be inferred from the dataset.
+## MCP execution
+
+`/mcp` serves Streamable HTTP through the official Python MCP SDK 2.4.0. Both the modern `2026-07-28` stateless protocol and the legacy `2025-11-25` handshake share the same eight tools. Send `Authorization: Bearer <token>` on every request. A token from `POST /api/eval/token` works directly. The bearer is validated before the SDK transport and again inside each tool. A legacy session ID does not grant access. This is opaque bearer authentication, not OAuth interoperability.
+
+| Tool | Arguments | Effect |
+| --- | --- | --- |
+| `search_restaurants` | Optional restaurant ID, quantity, budget, spice/rating/cuisine/preparation/ETA/allergen filters, limit, offset | Read eligible paged candidates; `total_count` and `has_more` report truncation. |
+| `get_menu` | Restaurant ID, optional quantity, budget, spice, allergen filters, limit, offset | Read one eligible menu. |
+| `add_to_cart` | Dish ID, quantity, optional `action`, old dish ID, budget, expected revision | Add, set, remove, atomically replace, clear, or set cart budget. |
+| `view_cart` | None | Read authoritative cart and revision. |
+| `preview_order` | None | Create a short-lived reviewed snapshot and confirmation ID. |
+| `place_order` | Confirmation ID, optional high value ID, optional `action` and acknowledged total | Place an authorized simulated order, or record the extra high value acknowledgment. |
+| `track_order` | Order ID | Read owner-only order and persist due lifecycle transitions. |
+| `cancel_order` | Order ID | Cancel an owner-only order within the allowed window. |
+
+All tool results have `ok`, `code`, `data`, `next_action`, and `request_id`. Domain failures are structured results; malformed protocol requests stay protocol errors. Exploration does not touch carts. IDs remain distinct even when dish names match. Paging never equates an exhausted page with no feasible dish.
+
+For totals above Rs 2,000, call `preview_order`, show the exact total, then call `place_order` with `action=acknowledge_high_value`, the original confirmation ID, and `acknowledged_total_rupees`. After the server returns `high_value_confirmation_id`, call `place_order` again with both IDs. The server checks ownership, exact amount, revision, profile, expiry and current catalogue state. A future Genie interface must obtain this acknowledgment through a separate user action. An external assistant completing the protocol alone cannot prove a human approved it.
+
+Set `MCP_ALLOWED_HOSTS` to exact public Host header values and optionally `MCP_ALLOWED_ORIGINS` for trusted browser clients. Keep PostgreSQL credentials in environment variables. Run one server worker if legacy session support is required; the SDK stores legacy transport sessions per process. The modern protocol is sessionless. Use HTTPS at the public edge. Migrations and seeding are separate operator steps; this local checkpoint is not deployed.
+
+Catalogue allergen labels are used as supplied; an unknown label fails closed, but an unlisted ingredient cannot be inferred from the dataset. MCP Apps are supported by the SDK but a compatible rendered client was unavailable here, so the structured tool responses remain the complete interface. OpenTelemetry API is present but its SDK/exporter is absent; JSON traces are emitted to the server log without tokens or addresses.

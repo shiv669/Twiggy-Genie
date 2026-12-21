@@ -1,6 +1,7 @@
 import os
 import threading
 import time
+from contextlib import asynccontextmanager
 from collections import defaultdict, deque
 from typing import Annotated
 
@@ -14,9 +15,25 @@ from commerce import (CommerceError, authenticate, cancel_order, confirm_high_va
                       create_user, get_profile, login, logout, mutate_cart, place_order,
                       preview_order, track_order, update_profile, view_cart)
 from db import rows
+from mcp_server import BearerMCP, mcp
+from mcp.server.transport_security import TransportSecuritySettings
 
 
-app = FastAPI(title='Twiggy Commerce API', version='0.2.0')
+hosts = [entry.strip() for entry in os.getenv('MCP_ALLOWED_HOSTS', '').split(',') if entry.strip()]
+origins = [entry.strip() for entry in os.getenv('MCP_ALLOWED_ORIGINS', '').split(',') if entry.strip()]
+security = TransportSecuritySettings(allowed_hosts=hosts, allowed_origins=origins) if hosts else None
+mcp_http = mcp.streamable_http_app(streamable_http_path='/mcp', max_request_body_size=16384,
+                                   session_idle_timeout=300, max_sessions=2000,
+                                   transport_security=security, host='0.0.0.0' if hosts else '127.0.0.1')
+
+
+@asynccontextmanager
+async def lifespan(_):
+    async with mcp_http.router.lifespan_context(mcp_http):
+        yield
+
+
+app = FastAPI(title='Twiggy Commerce API', version='0.3.0', lifespan=lifespan)
 attempts = defaultdict(deque)
 attempt_lock = threading.Lock()
 
@@ -152,6 +169,11 @@ def health():
     return {'status':'ok','database':'postgresql','restaurant_count':len(rows('restaurants'))}
 
 
+@app.get('/ready')
+def ready():
+    return {'status':'ready','restaurant_count':len(rows('restaurants'))}
+
+
 @app.get('/api/catalogue/search')
 def catalogue_search(request: Request):
     try:
@@ -266,3 +288,6 @@ def track_route(order_id: str, auth: Auth):
 @app.post('/api/orders/{order_id}/cancel')
 def cancel_route(order_id: str, auth: Auth):
     return cancel_order(auth[0],order_id)
+
+
+app.mount('/', BearerMCP(mcp_http))

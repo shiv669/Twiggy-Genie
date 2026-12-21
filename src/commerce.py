@@ -300,12 +300,14 @@ def view_cart(user_id):
         return cart_payload(conn,active_cart(conn,user_id),profile_row(conn,user_id))
 
 
-def mutate_cart(user_id, action, dish_id=None, quantity=None, old_dish_id=None, budget=None):
+def mutate_cart(user_id, action, dish_id=None, quantity=None, old_dish_id=None, budget=None, expected_revision=None):
     if budget is not None and (type(budget) is not int or not 0 <= budget <= 100000):
         raise CommerceError('INVALID_BUDGET',400)
     with connect() as conn:
         lock_user(conn,user_id)
         cart = active_cart(conn,user_id,True)
+        if expected_revision is not None and cart['revision'] != expected_revision:
+            raise CommerceError('CART_CHANGED',409)
         profile = profile_row(conn,user_id,True)
         proposed = cart_quantities(conn,cart['id'])
         if action in ('add','set','replace') and (type(quantity) is not int or not 1 <= quantity <= MAX_QUANTITY):

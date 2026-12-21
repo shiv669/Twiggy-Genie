@@ -1,6 +1,6 @@
 # Architecture
 
-`src/db.py` opens Psycopg connections. `src/api.py` retains Phase 1 catalogue search. `src/domain.py` holds deterministic eligibility rules. `src/commerce.py` owns authentication, carts, previews, placement and lifecycle operations. `src/server.py` validates HTTP inputs and maps them to domain calls. The official source stays in `twiggy_genie_v1`; `scripts/audit.py`, `scripts/seed.py`, and `scripts/oracle.py` preserve its audit and differential tests.
+`src/db.py` opens Psycopg connections. `src/api.py` retains Phase 1 catalogue search. `src/domain.py` holds deterministic eligibility rules. `src/commerce.py` owns authentication, carts, previews, placement and lifecycle operations. `src/server.py` validates HTTP inputs and mounts the official SDK Streamable HTTP app. `src/mcp_server.py` only adapts validated tool arguments to the same domain operations. The official source stays in `twiggy_genie_v1`; `scripts/audit.py`, `scripts/seed.py`, and `scripts/oracle.py` preserve its audit and differential tests.
 
 ## Ownership and transactions
 
@@ -18,4 +18,14 @@ Above Rs 2,000, a separate endpoint records exact total acknowledgment and issue
 
 The evaluation reference point is the arithmetic mean of restaurant coordinates for its city. ETA is `prep_minutes + ceil(haversine_km × 3) + 5`. Order statuses derive from persisted placement time when tracked, then enter status history. Cancellation is allowed through `ACCEPTED` only.
 
-Input bodies are capped at 16 KiB. Account and evaluation endpoints have per process rate limits; a shared limiter would be needed across replicas. Connections are opened per operation; pooling is a later throughput improvement. Source allergen labels are the available authority. MCP transport, deployment and the user consent interface remain future work.
+Input bodies are capped at 16 KiB. Account and evaluation endpoints have per process rate limits; a shared limiter would be needed across replicas. Connections are opened per operation; pooling is a later throughput improvement. Source allergen labels are the available authority. Public deployment and the user consent interface remain future work.
+
+## MCP trust boundary
+
+The FastAPI mount authenticates every `/mcp` HTTP request before SDK routing. Each tool reads the bearer from its own MCP request context and authenticates again. The SDK's legacy session key cannot substitute for a bearer or select a user. Modern requests have no transport session. Search and menu use authenticated profile restrictions and existing deterministic eligibility; order mutations call the existing transactional commerce functions. Tool outputs never include restaurant descriptions. Status tracking may persist elapsed lifecycle transitions, so it is marked as a mutation in MCP annotations.
+
+The pinned SDK generates argument models that otherwise ignore unknown fields. The MCP adapter sets those generated models to `extra=forbid` and regenerates their schemas. This is a version-specific SDK integration point and must be rechecked on SDK upgrades.
+
+The tool contract separates discovery, candidate selection, authoritative cart, reviewed checkout, high value acknowledgment, and final receipt. The preview fingerprint and PostgreSQL locks remain the authorization boundary. This follows the useful separation of discovery, checkout and authorization in UCP and AP2 without implementing either protocol or payments. A recommendation is never an order authorization. A client supplied approval protocol cannot attest that a human was present.
+
+JSON trace records contain request ID, tool, outcome code, duration, cart revision and an estimated mutation count. They do not contain bearer tokens, confirmation IDs or delivery addresses. The installed OpenTelemetry API has no SDK/exporter, so no distributed spans are claimed. The SDK includes MCP Apps, but no available rendered client was verified; no UI resource is part of the required confirmation path. Multi round trip requests are unnecessary for the mandatory tools.
