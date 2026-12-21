@@ -222,7 +222,7 @@ def track_order(ctx: Context, order_id: Annotated[str, Field(min_length=1, max_l
 @mcp.tool(annotations=Destructive)
 def cancel_order(ctx: Context, order_id: Annotated[str, Field(min_length=1, max_length=64)]) -> Outcome:
     """Cancel an owned simulated order when its lifecycle permits cancellation. Returns current status or a structured rejection."""
-    return execute(ctx, 'cancel_order', lambda uid: cancel_order_domain(uid, order_id))
+    return execute(ctx, 'cancel_order', lambda uid: cancel_order_domain(uid, order_id), mutation=True)
 
 
 for registered in mcp._tool_manager._tools.values():
