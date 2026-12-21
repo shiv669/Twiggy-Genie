@@ -96,4 +96,4 @@ The approved AWS resources are a Small Lightsail container and a private Postgre
 
 ## Inference capability checkpoint
 
-The local [NVIDIA capability probe](docs/inference-capabilities.md) compares actual hosted Nemotron and Qwen requests without accessing the commerce backend. Run `./.ven/Scripts/python.exe scripts/inference_capabilities.py` after adding `NVIDIA_API` to the ignored root `.env`. The reusable adapter is experimental and is not deployed to AWS. No Genie agent or checkout UI exists yet.
+The local [NVIDIA capability probe](docs/inference-capabilities.md) compares actual hosted Nemotron and Qwen requests without accessing the commerce backend. Run `./.ven/Scripts/python.exe scripts/inference_capabilities.py` after adding `NVIDIA_API` to the ignored root `.env`. The reusable adapter and three local agent controllers are experimental and are not deployed to AWS. There is no Genie chat or checkout interface yet. See [agent experiment results](docs/agent-experiments.md) for the initial controlled comparison, limitations and rerun command.
