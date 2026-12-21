@@ -1,36 +1,30 @@
 import json
-import os
-import subprocess
+import sys
 from pathlib import Path
 
 root = Path(__file__).resolve().parents[1]
+sys.path.insert(0,str(root / 'src'))
+from db import connect
+
 restaurants = json.loads((root / 'twiggy_genie_v1/restaurants.json').read_text(encoding='utf-8'))
 dishes = json.loads((root / 'twiggy_genie_v1/dishes.json').read_text(encoding='utf-8'))
 
+restaurant_columns = ('id','name','city','cuisine','description','lat','lng','rating','open_hours','is_open','price_band')
+dish_columns = ('id','restaurant_id','name','veg_type','jain_friendly','spice_level','allergens','price','prep_minutes','rating')
 
-def literal(value):
-    if value is None:
-        return 'NULL'
-    if isinstance(value, bool):
-        return 'TRUE' if value else 'FALSE'
-    if isinstance(value, (int, float)):
-        return str(value)
-    if isinstance(value, list):
-        return 'ARRAY[' + ','.join(literal(v) for v in value) + ']::text[]'
-    return "'" + str(value).replace("'", "''") + "'"
+restaurant_sql = '''INSERT INTO restaurants(id,name,city,cuisine,description,lat,lng,rating,open_hours,is_open,price_band)
+ VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)
+ ON CONFLICT(id) DO UPDATE SET name=EXCLUDED.name,city=EXCLUDED.city,cuisine=EXCLUDED.cuisine,
+ description=EXCLUDED.description,lat=EXCLUDED.lat,lng=EXCLUDED.lng,rating=EXCLUDED.rating,
+ open_hours=EXCLUDED.open_hours,is_open=EXCLUDED.is_open,price_band=EXCLUDED.price_band'''
+dish_sql = '''INSERT INTO dishes(id,restaurant_id,name,veg_type,jain_friendly,spice_level,allergens,price,prep_minutes,rating)
+ VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)
+ ON CONFLICT(id) DO UPDATE SET restaurant_id=EXCLUDED.restaurant_id,name=EXCLUDED.name,
+ veg_type=EXCLUDED.veg_type,jain_friendly=EXCLUDED.jain_friendly,spice_level=EXCLUDED.spice_level,
+ allergens=EXCLUDED.allergens,price=EXCLUDED.price,prep_minutes=EXCLUDED.prep_minutes,rating=EXCLUDED.rating'''
 
-
-def insert(table, item):
-    cols = ','.join(item)
-    values = ','.join(literal(v) for v in item.values())
-    updates = ','.join(f'{key}=EXCLUDED.{key}' for key in item if key != 'id')
-    return f'INSERT INTO {table} ({cols}) VALUES ({values}) ON CONFLICT(id) DO UPDATE SET {updates};\n'
-
-
-sql = 'BEGIN;\n' + ''.join(insert('restaurants', item) for item in restaurants)
-sql += ''.join(insert('dishes', item) for item in dishes) + 'COMMIT;\n'
-env = {**os.environ, 'PGHOST': os.getenv('PGHOST', '127.0.0.1'), 'PGPORT': os.getenv('PGPORT', '55432'), 'PGUSER': os.getenv('PGUSER', 'twiggy'), 'PGDATABASE': os.getenv('PGDATABASE', 'postgres')}
-result = subprocess.run(['psql', '-X', '-q', '-v', 'ON_ERROR_STOP=1'], input=sql, text=True, capture_output=True, env=env)
-if result.returncode:
-    raise SystemExit(result.stderr)
+with connect() as conn:
+    with conn.cursor() as cursor:
+        cursor.executemany(restaurant_sql, [tuple(row[column] for column in restaurant_columns) for row in restaurants])
+        cursor.executemany(dish_sql, [tuple(row[column] for column in dish_columns) for row in dishes])
 print(f'Seeded {len(restaurants)} restaurants and {len(dishes)} dishes')

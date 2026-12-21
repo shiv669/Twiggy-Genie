@@ -1,20 +1,24 @@
-import json
 import os
-import subprocess
+import psycopg
+from psycopg.rows import dict_row
 
 
-def query(sql):
-    proc = subprocess.run(
-        ['psql', '-X', '-q', '-A', '-t', '-v', 'ON_ERROR_STOP=1', '-c', sql],
-        capture_output=True, text=True,
-        env={**os.environ, 'PGHOST': os.getenv('PGHOST', '127.0.0.1'),
-             'PGPORT': os.getenv('PGPORT', '55432'), 'PGUSER': os.getenv('PGUSER', 'twiggy'),
-             'PGDATABASE': os.getenv('PGDATABASE', 'postgres')},
+def connect():
+    options = {'row_factory': dict_row, 'connect_timeout': 5}
+    if os.getenv('DATABASE_URL'):
+        return psycopg.connect(os.environ['DATABASE_URL'], **options)
+    return psycopg.connect(
+        host=os.getenv('PGHOST', '127.0.0.1'),
+        port=int(os.getenv('PGPORT', '55432')),
+        user=os.getenv('PGUSER', 'twiggy'),
+        password=os.getenv('PGPASSWORD'),
+        dbname=os.getenv('PGDATABASE', 'postgres'),
+        **options,
     )
-    if proc.returncode:
-        raise RuntimeError(proc.stderr.strip())
-    return proc.stdout.strip()
 
 
 def rows(table):
-    return json.loads(query(f"SELECT coalesce(json_agg(t), '[]'::json) FROM {table} t"))
+    if table not in {'restaurants', 'dishes'}:
+        raise ValueError('Unsupported catalogue table')
+    with connect() as conn:
+        return conn.execute(f'SELECT * FROM {table}').fetchall()

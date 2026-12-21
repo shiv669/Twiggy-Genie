@@ -45,7 +45,12 @@ def reasons(dish, restaurant, request, location):
             (diet == 'eggetarian' and kind == 'nonveg') or
             (diet == 'jain' and not dish['jain_friendly'])):
         issues.append('DIET_CONFLICT')
-    if canonical_allergens(dish['allergens']) & canonical_allergens(request.get('allergens', [])):
+    try:
+        dish_allergens = canonical_allergens(dish['allergens'])
+    except ValueError:
+        issues.append('UNKNOWN_ALLERGEN')
+        dish_allergens = set()
+    if dish_allergens & canonical_allergens(request.get('allergens', [])):
         issues.append('ALLERGEN_CONFLICT')
     if request.get('budget') is not None and int(dish['price']) * request.get('quantity', 1) > request['budget']:
         issues.append('BUDGET_EXCEEDED')

@@ -3,6 +3,9 @@
 !.env.example
 .local-pg/
 node_modules/
+.ven/
+.venv/
+.pytest_cache/
 dist/
 build/
 __pycache__/
