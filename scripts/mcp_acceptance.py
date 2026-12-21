@@ -1,6 +1,7 @@
 """Exercise the published MCP HTTP endpoint with the official SDK client."""
 import asyncio
 import json
+import os
 import sys
 import uuid
 
@@ -113,7 +114,7 @@ async def main():
     results = await asyncio.gather(*(compete() for _ in range(8)))
     require(sum(r['code'] == 'ORDER_PLACED' for r in results) == 1, 'one concurrent order')
     require(sum(r['code'] == 'CONFIRMATION_CONSUMED' for r in results) == 7, 'seven rejected retries')
-    if BASE != 'http://127.0.0.1:3013':
+    if os.getenv('TWIGGY_ALLOW_FIXTURE_MUTATIONS') != '1':
         print(json.dumps({'checks_passed': checks, 'modern': '2026-07-28', 'legacy': '2025-11-25',
                           'concurrent_attempts': 8, 'orders_created_from_confirmation': 1,
                           'duplicate_orders': 0, 'catalogue_fixture': 'skipped for external database'}))

@@ -23,13 +23,17 @@ class ConstraintUpdate(BaseModel):
     cuisine: str | None = Field(default=None, max_length=100)
     budget: int | None = Field(default=None, ge=0, le=100000)
     quantity: int | None = Field(default=None, ge=1, le=20)
+    quantity_mode: Literal["add", "set"] | None = None
+    basket_size: int | None = Field(default=None, ge=1, le=8)
     max_eta_minutes: int | None = Field(default=None, ge=1, le=1000)
     dish_preference: str | None = Field(default=None, max_length=120)
     restaurant_preference: str | None = Field(default=None, max_length=120)
     max_spice: int | None = Field(default=None, ge=0, le=5)
     spice_preference: Literal["mild", "medium", "hot"] | None = None
+    spice_relation: Literal["less", "more"] | None = None
+    target_dish_preference: str | None = Field(default=None, max_length=120)
     requested_items: list["BasketLine"] = Field(default_factory=list, max_length=8)
-    operation: Literal["shop", "set_quantity", "replace", "remove", "clear", "track", "clarify", "checkout", "other"] = "shop"
+    operation: Literal["shop", "explore", "view_cart", "set_quantity", "replace", "remove", "clear", "track", "cancel", "clarify", "checkout", "other"] = "shop"
     order_id: str | None = None
     clarification: str | None = None
     uncertain: list[str] = Field(default_factory=list)
@@ -124,6 +128,9 @@ class Trace:
         self.calls = []
         self.model_requests = 0
         self.tokens = {"prompt_tokens": 0, "completion_tokens": 0, "reasoning_tokens": 0}
+        self.usage_missing = 0
+        self.model_inputs = []
+        self.tool_result_sizes = []
         self.model_latencies = []
         self.truncations = 0
         self.started = time.perf_counter()
@@ -145,7 +152,9 @@ class Trace:
                 "elapsed_seconds": round(time.perf_counter() - self.started, 3),
                 "tool_calls": len(self.calls), "model_requests": self.model_requests,
                 "model_latencies": self.model_latencies, "truncations": self.truncations,
-                "tokens": self.tokens, "failures": self.failures,
+                "tokens": self.tokens, "usage_missing": self.usage_missing,
+                "model_inputs": self.model_inputs, "tool_result_sizes": self.tool_result_sizes,
+                "failures": self.failures,
                 "events": self.events, "calls": self.calls}
 
 
@@ -157,7 +166,7 @@ class MCPTools:
         self.confirmation = None
         self.high_confirmation = None
 
-    async def call(self, name, arguments=None):
+    async def call(self, name, arguments=None, _retried=False):
         args = dict(arguments or {})
         before = self.ledger.cart_revision
         authorized_by_event = False
@@ -174,7 +183,7 @@ class MCPTools:
                     self.trace.event("authorization_block", attempted_tool=name, outcome="HIGH_VALUE_CONSENT_REQUIRED")
                     return {"ok": False, "code": "HIGH_VALUE_CONSENT_REQUIRED", "next_action": "request_separate_high_value_consent"}
                 args.update(action="acknowledge_high_value",
-                            acknowledged_total_rupees=self.ledger.pending_preview["total_rupees"])
+                            acknowledged_total_rupees=self.ledger.pending_preview["preview"]["grand_total_rupees"])
         start = time.perf_counter()
         try:
             result = await self.client.call_tool(name, args)
@@ -190,13 +199,14 @@ class MCPTools:
             if not isinstance(data, dict):
                 data = {"ok": False, "code": "INVALID_TOOL_RESULT"}
             exposed = json.loads(json.dumps(data))
+            self.trace.tool_result_sizes.append({"tool": name, "bytes": len(json.dumps(exposed).encode("utf-8"))})
             if name == "preview_order" and data.get("ok"):
                 preview = dict(data["data"])
                 self.confirmation = preview.pop("confirmation_id", None)
                 self.ledger.pending_preview = preview
                 exposed["data"].pop("confirmation_id", None)
-                self.trace.event("preview_held_private", total_rupees=preview.get("total_rupees"),
-                                 revision=preview.get("cart_revision"))
+                self.trace.event("preview_held_private", total_rupees=preview["preview"]["grand_total_rupees"],
+                                 revision=preview["preview"]["cart_revision"])
             if name == "place_order" and args.get("action") == "acknowledge_high_value" and data.get("ok"):
                 self.high_confirmation = data["data"].get("high_value_confirmation_id")
                 exposed.get("data", {}).pop("high_value_confirmation_id", None)
@@ -215,6 +225,7 @@ class MCPTools:
             self.trace.calls.append({"tool": name, "arguments": {k: v for k, v in args.items()
                 if k not in ("confirmation_id", "high_value_confirmation_id")},
                 "outcome": data.get("code"), "ok": data.get("ok"),
+                "candidate_count": data.get("data", {}).get("total_count") if isinstance(data.get("data"), dict) else None,
                 "authorized_by_event": authorized_by_event,
                 "duration_seconds": round(time.perf_counter() - start, 3),
                 "revision_before": before,
@@ -223,11 +234,19 @@ class MCPTools:
         except Exception as exc:
             self.trace.failures.append({"type": "tool", "tool": name, "category": type(exc).__name__})
             self.trace.event("tool_failure", tool=name, category=type(exc).__name__)
+            if not _retried and name in ("search_restaurants", "get_menu", "view_cart", "track_order"):
+                self.trace.event("read_retry", tool=name)
+                return await self.call(name, arguments, _retried=True)
             return {"ok": False, "code": "TOOL_TRANSPORT_FAILURE", "next_action": "retry_once_or_report"}
 
 
 def unwrap(result):
     return result.get("data") if isinstance(result, dict) and result.get("ok") else None
+
+
+def spending_arg(ledger):
+    limit = ledger.value("budget")
+    return {"budget": limit} if limit is not None else {}
 
 
 def candidate_score(item, requirements):
@@ -243,11 +262,9 @@ def candidate_score(item, requirements):
     rating = dish.get("rating", 0)
     spice = dish.get("spice_level", 0)
     spice_target = {"mild": 1, "medium": 3, "hot": 4}.get(requirements.get("spice_preference"))
-    rank = (-exact, price if requirements.get("budget") is not None else 0,
-            eta if requirements.get("max_eta_minutes") is not None else 0,
-            -rating,
-            abs(spice - requirements["max_spice"]) if requirements.get("max_spice") is not None else
-            abs(spice - spice_target) if spice_target is not None else 0)
+    spice_gap = (abs(spice - requirements["max_spice"]) if requirements.get("max_spice") is not None else
+                 abs(spice - spice_target) if spice_target is not None else 0)
+    rank = (-exact, spice_gap, -rating, eta, price, dish["id"])
     return rank
 
 
@@ -299,6 +316,8 @@ def explore_baskets(slot_candidates, quantities, requirements, limit=500):
         examined += 1
         restaurant_ids = {item["restaurant"]["id"] for item in combo}
         if len(restaurant_ids) != 1:
+            continue
+        if requirements.get("distinct_dishes") and len({item["dish"]["name"] for item in combo}) != len(combo):
             continue
         lines = []
         total = 0
@@ -362,10 +381,14 @@ INTENT_SCHEMA = {
         "allergens": {"type": ["array", "null"], "items": {"type": "string"}},
         "city": {"type": ["string", "null"]}, "cuisine": {"type": ["string", "null"]},
         "budget": {"type": ["integer", "null"]}, "quantity": {"type": ["integer", "null"]},
+        "quantity_mode": {"type": ["string", "null"], "enum": ["add", "set", None]},
+        "basket_size": {"type": ["integer", "null"]},
         "max_eta_minutes": {"type": ["integer", "null"]}, "dish_preference": {"type": ["string", "null"]},
         "restaurant_preference": {"type": ["string", "null"]}, "max_spice": {"type": ["integer", "null"]},
         "spice_preference": {"type": ["string", "null"], "enum": ["mild", "medium", "hot", None]},
-        "operation": {"type": "string", "enum": ["shop", "set_quantity", "replace", "remove", "clear", "track", "clarify", "checkout", "other"]},
+        "spice_relation": {"type": ["string", "null"], "enum": ["less", "more", None]},
+        "target_dish_preference": {"type": ["string", "null"]},
+        "operation": {"type": "string", "enum": ["shop", "explore", "view_cart", "set_quantity", "replace", "remove", "clear", "track", "cancel", "clarify", "checkout", "other"]},
         "order_id": {"type": ["string", "null"]}, "clarification": {"type": ["string", "null"]},
         "requested_items": {"type": "array", "maxItems": 8, "items": {"type": "object",
           "properties": {"dish_preference": {"type": "string"}, "quantity": {"type": "integer", "minimum": 1, "maximum": 20}},
@@ -397,23 +420,45 @@ def compact_observation(observation):
     items = data.get("items") or []
     sample = []
     for row in items[:5]:
-        dish = row.get("dish") or {}
-        restaurant = row.get("restaurant") or {}
-        sample.append({"dish_id": dish.get("id"), "name": dish.get("name"),
-                       "price_rupees": dish.get("price_rupees"), "eta_minutes": row.get("eta_minutes"),
-                       "restaurant_id": restaurant.get("id"), "restaurant_name": restaurant.get("name")})
+        sample.append(compact_candidate(row))
     candidate = observation.get("candidate")
     if candidate and not sample:
-        dish, restaurant = candidate.get("dish", {}), candidate.get("restaurant", {})
-        sample.append({"dish_id": dish.get("id"), "name": dish.get("name"),
-                       "price_rupees": dish.get("price_rupees"), "eta_minutes": candidate.get("eta_minutes"),
-                       "restaurant_id": restaurant.get("id"), "restaurant_name": restaurant.get("name")})
+        sample.append(compact_candidate(candidate))
     return {"code": result.get("code"), "candidate_count": data.get("total_count", len(items)),
             "has_more": data.get("has_more"), "candidates": sample}
 
 
+def compact_candidate(row):
+    dish, restaurant = row.get("dish") or {}, row.get("restaurant") or {}
+    dish_fields = ("id", "name", "price_rupees", "prep_minutes", "rating", "spice_level",
+                   "veg_type", "jain_friendly", "allergens")
+    restaurant_fields = ("id", "name", "city", "cuisine", "rating", "is_open")
+    return {"dish": {key: dish[key] for key in dish_fields if key in dish},
+            "restaurant": {key: restaurant[key] for key in restaurant_fields if key in restaurant},
+            "eta_minutes": row.get("eta_minutes"),
+            "applicable_constraints": row.get("applicable_constraints")}
+
+
+def compact_tool_result(name, result, limit=8):
+    if name not in ("search_restaurants", "get_menu") or not result.get("ok"):
+        return result
+    data = result.get("data") or {}
+    rows = data.get("items") or []
+    offset = data.get("offset", 0)
+    total = data.get("total_count", len(rows))
+    visible = [compact_candidate(row) for row in rows[:limit]]
+    return {"ok": True, "code": result.get("code"), "data": {
+        "items": visible, "total_count": total, "offset": offset,
+        "limit": len(visible), "has_more": total > offset + len(visible),
+        "next_offset": offset + len(visible),
+        "rejection_reason": data.get("rejection_reason"),
+        "applicable_constraints": data.get("applicable_constraints")}}
+
+
 def model_json(inference, model, trace, prompt, **opts):
     trace.model_requests += 1
+    trace.model_inputs.append({"message_bytes": len(json.dumps(prompt, ensure_ascii=False).encode("utf-8")),
+                               "tool_schema_bytes": len(json.dumps(opts.get("tools", []), ensure_ascii=False).encode("utf-8"))})
     started = time.perf_counter()
     try:
         answer = inference.complete(model, prompt, max_tokens=450, temperature=0,
@@ -430,20 +475,30 @@ def model_json(inference, model, trace, prompt, **opts):
     if finish == "length":
         trace.truncations += 1
         trace.failures.append({"type": "model_output", "category": "token_truncation"})
-    usage = answer.get("usage") or {}
-    trace.tokens["prompt_tokens"] += usage.get("prompt_tokens", 0)
-    trace.tokens["completion_tokens"] += usage.get("completion_tokens", 0)
-    trace.tokens["reasoning_tokens"] += usage.get("completion_tokens_details", {}).get("reasoning_tokens", 0)
+    usage = answer.get("usage")
+    if not isinstance(usage, dict) or "prompt_tokens" not in usage or "completion_tokens" not in usage:
+        trace.usage_missing += 1
+    else:
+        trace.tokens["prompt_tokens"] += usage["prompt_tokens"]
+        trace.tokens["completion_tokens"] += usage["completion_tokens"]
+        detail = usage.get("completion_tokens_details") or {}
+        if "reasoning_tokens" in detail:
+            trace.tokens["reasoning_tokens"] += detail["reasoning_tokens"]
     return answer
 
 
 def extract_intent(inference, model, trace, profile, ledger, text):
     prompt = [{"role": "system", "content": "Extract the latest user's food intent into the required JSON schema. "
-        "Do not fabricate catalog facts. Use null for unspecified fields. Keep prior context; a correction changes only named fields. "
+        "Do not fabricate catalog facts. Use null for unspecified fields. Interpret the latest turn; a correction changes only named fields. "
         "Profile dietary/allergy restrictions are not user-overridable. Put every explicitly requested dish in requested_items with quantity. "
         "Use cuisine only for a cuisine, and dish_preference for one requested dish. Use clarify if missing information materially changes the action. "
-        "Return exactly one JSON object with these keys: diet, allergens, city, cuisine, budget, quantity, max_eta_minutes, "
-        "dish_preference, restaurant_preference, max_spice, spice_preference, operation, order_id, clarification, requested_items, uncertain. "
+        "Use explore for read-only find/search/compare requests; shop only when the user asks to select or add to cart. "
+        "Use track for order status and cancel for cancellation. If an order ID is missing, ask for it. "
+        "For quantity changes, set quantity_mode=set when the user states a new total ('make it two'), or add when they request more ('add another'). "
+        "Use basket_size for a requested number of distinct dishes; quantity is units of one dish. "
+        "Use operation=replace for a swap, target_dish_preference for the old cart item, dish_preference for a named new item, and spice_relation for relative heat. "
+        "Return exactly one JSON object with these keys: diet, allergens, city, cuisine, budget, quantity, quantity_mode, basket_size, max_eta_minutes, "
+        "dish_preference, target_dish_preference, restaurant_preference, max_spice, spice_preference, spice_relation, operation, order_id, clarification, requested_items, uncertain. "
         "Use null for omitted scalar facts, [] for requested_items and uncertain. Each requested_items entry has only dish_preference and quantity."},
         {"role": "user", "content": json.dumps({"profile": profile, "ledger": ledger.public(), "conversation": text})}]
     answer = model_json(inference, model, trace, prompt, response_format={"type": "json_object"})
@@ -454,6 +509,12 @@ def extract_intent(inference, model, trace, profile, ledger, text):
             nested = dict(raw["intent"])
             nested.update({k: v for k, v in raw.items() if k != "intent"})
             raw = nested
+        if not isinstance(raw, dict):
+            raise ValueError("intent must be a JSON object")
+        raw.pop("ledger", None)
+        raw.pop("conversation", None)
+        if isinstance(raw.get("uncertain"), str):
+            raw["uncertain"] = [raw["uncertain"]] if raw["uncertain"].strip() else []
         aliases = {"action": "operation", "dish": "dish_preference", "max_delivery_minutes": "max_eta_minutes",
                    "max_spice_level": "max_spice", "spice_level_max": "max_spice", "spice": "spice_preference"}
         for old, new in aliases.items():
@@ -507,12 +568,25 @@ def extract_intent(inference, model, trace, profile, ledger, text):
         if raw.pop("clarify", False) is True:
             raw["operation"] = "clarify"
         operation = raw.get("operation", "shop")
-        operation_aliases = {"add": "shop", "add_to_cart": "shop", "find": "shop", "search": "shop",
-                             "browse": "shop", "order": "shop", "modify": "shop",
+        operation_aliases = {"add": "shop", "add_to_cart": "shop", "find": "explore", "search": "explore",
+                             "browse": "explore", "compare": "explore", "order": "shop", "modify": "shop",
                              "quantity_update": "set_quantity", "update_quantity": "set_quantity",
-                             "place_order": "checkout", "preview_order": "checkout", "ask": "clarify"}
+                             "place_order": "checkout", "preview_order": "checkout", "ask": "clarify",
+                             "track_order": "track", "order_status": "track", "cancel_order": "cancel"}
         raw["operation"] = operation_aliases.get(operation, operation if operation in
-            ("shop", "set_quantity", "replace", "remove", "clear", "track", "clarify", "checkout", "other") else "other")
+            ("shop", "explore", "view_cart", "set_quantity", "replace", "remove", "clear", "track", "cancel", "clarify", "checkout", "other") else "other")
+        if raw.get("quantity_mode") == "total":
+            raw["quantity_mode"] = "set"
+        if raw.get("quantity_mode") in ("additional", "increment"):
+            raw["quantity_mode"] = "add"
+        if raw.get("spice_relation") in ("lower", "milder"):
+            raw["spice_relation"] = "less"
+        if raw.get("spice_relation") in ("higher", "hotter"):
+            raw["spice_relation"] = "more"
+        if raw.get("spice_relation") in ("hot", "spicy", "mild", "medium"):
+            if not raw.get("spice_preference"):
+                raw["spice_preference"] = "hot" if raw["spice_relation"] == "spicy" else raw["spice_relation"]
+            raw["spice_relation"] = None
         if "requested_items" in raw and isinstance(raw["requested_items"], list):
             cleaned = []
             for line in raw["requested_items"]:
@@ -542,7 +616,7 @@ def extract_intent(inference, model, trace, profile, ledger, text):
             raw["requested_items"] = cleaned
         raw.setdefault("operation", "shop")
         return ConstraintUpdate.model_validate(raw)
-    except (json.JSONDecodeError, ValidationError) as exc:
+    except (json.JSONDecodeError, ValidationError, ValueError) as exc:
         trace.failures.append({"type": "model_output", "category": "malformed_or_invalid_structured_intent"})
         fields = [".".join(str(part) for part in item.get("loc", ())) + ":" + item.get("type", "unknown")
                   for item in exc.errors()] if isinstance(exc, ValidationError) else []
@@ -555,48 +629,88 @@ async def deterministic_execute(tools, ledger, intent, strategy, trace):
         return {"ok": True, "code": "CLARIFICATION_REQUIRED", "data": {"question": intent.clarification or "Which dish or cuisine do you prefer?"}}
     if intent.operation == "track" and intent.order_id:
         return await tools.call("track_order", {"order_id": intent.order_id})
+    if intent.operation == "track":
+        return {"ok": True, "code": "CLARIFICATION_REQUIRED", "data": {"question": "Which order ID should I track?"}}
+    if intent.operation == "cancel" and intent.order_id:
+        return await tools.call("cancel_order", {"order_id": intent.order_id})
+    if intent.operation == "cancel":
+        return {"ok": True, "code": "CLARIFICATION_REQUIRED", "data": {"question": "Which order ID should I cancel?"}}
+    if intent.operation == "view_cart":
+        return await tools.call("view_cart")
+    if intent.operation == "explore":
+        return await search_candidates(tools, ledger, limit=30)
     if intent.operation == "clear":
         return await tools.call("add_to_cart", {"action": "clear", "expected_revision": ledger.cart_revision} if ledger.cart_revision is not None else {"action": "clear"})
     if intent.operation in ("set_quantity", "remove", "replace"):
         current = unwrap(await tools.call("view_cart")) or {}
         ledger.cart_revision = current.get("revision")
         items = current.get("items", [])
-        wanted = intent.dish_preference or ledger.value("dish_preference")
+        wanted = intent.target_dish_preference or (intent.dish_preference if intent.operation != "replace" else None)
         selected = next((x for x in items if wanted and wanted.casefold() in x.get("dish_name", "").casefold()),
-                        items[0] if len(items) == 1 and intent.operation == "set_quantity" else None)
+                        items[0] if len(items) == 1 else None)
         if not selected:
             return {"ok": False, "code": "CART_ITEM_NOT_IDENTIFIED", "next_action": "clarify_dish"}
         if intent.operation == "set_quantity":
+            if intent.quantity is None:
+                return {"ok": True, "code": "CLARIFICATION_REQUIRED", "data": {"question": "What total quantity should I use?"}}
             return await tools.call("add_to_cart", {"action": "set", "dish_id": selected["dish_id"],
-                "quantity": intent.quantity or 1, "expected_revision": ledger.cart_revision})
+                "quantity": intent.quantity, "expected_revision": ledger.cart_revision, **spending_arg(ledger)})
         if intent.operation == "remove":
             return await tools.call("add_to_cart", {"action": "remove", "dish_id": selected["dish_id"],
                 "expected_revision": ledger.cart_revision})
-        result = await search_candidates(tools, ledger)
+        restaurant_id = (current.get("restaurant") or {}).get("id")
+        if not restaurant_id:
+            return {"ok": False, "code": "CART_ITEM_NOT_IDENTIFIED"}
+        result = await tools.call("get_menu", {"restaurant_id": restaurant_id, "limit": 100})
         choices = unwrap(result) or {}
-        candidates = [x for x in choices.get("items", []) if intent.dish_preference.casefold() in x["dish"]["name"].casefold()]
+        all_rows = choices.get("items", [])
+        old = next((row for row in all_rows if row["dish"]["id"] == selected["dish_id"]), None)
+        candidates = [row for row in all_rows if row["dish"]["id"] != selected["dish_id"]]
+        if intent.dish_preference:
+            candidates = [row for row in candidates if intent.dish_preference.casefold() in row["dish"]["name"].casefold()]
+        if intent.spice_relation:
+            if old is None:
+                return {"ok": False, "code": "CURRENT_DISH_UNAVAILABLE", "cart_unchanged": True}
+            old_spice = old["dish"]["spice_level"]
+            candidates = [row for row in candidates if (row["dish"]["spice_level"] < old_spice
+                if intent.spice_relation == "less" else row["dish"]["spice_level"] > old_spice)]
         if not candidates:
             return {"ok": False, "code": choices.get("rejection_reason") or "NO_MATCHING_DISH", "cart_unchanged": True}
         picked = sorted(candidates, key=lambda x: candidate_score(x, ledger.ranking_values()))[0]
         return await tools.call("add_to_cart", {"action": "replace", "old_dish_id": selected["dish_id"],
-            "dish_id": picked["dish"]["id"], "quantity": selected["quantity"], "expected_revision": ledger.cart_revision})
+            "dish_id": picked["dish"]["id"], "quantity": selected["quantity"],
+            "expected_revision": ledger.cart_revision, **spending_arg(ledger)})
     if intent.operation == "checkout":
         return await tools.call("preview_order")
-    if len(intent.requested_items) > 1:
+    if len(intent.requested_items) > 1 or (intent.basket_size or 0) > 1:
         return await execute_basket(tools, ledger, intent, trace)
     data = unwrap(await tools.call("view_cart"))
     if data and data.get("items") and intent.quantity is not None and len(data["items"]) == 1:
-        return await tools.call("add_to_cart", {"action": "set", "dish_id": data["items"][0]["dish_id"],
-            "quantity": intent.quantity, "expected_revision": data.get("revision")})
-    searched = await search_candidates(tools, ledger)
-    records = (unwrap(searched) or {}).get("items", [])
+        if intent.quantity_mode is None:
+            return {"ok": True, "code": "CLARIFICATION_REQUIRED", "data": {"question": "Should I add that many or set the total quantity?"}}
+        action = "set" if intent.quantity_mode == "set" else "add"
+        return await tools.call("add_to_cart", {"action": action, "dish_id": data["items"][0]["dish_id"],
+            "quantity": intent.quantity, "expected_revision": data.get("revision"), **spending_arg(ledger)})
+    if (intent.operation in ("shop", "other") and not intent.requested_items and not intent.basket_size and
+            not any(value is not None for value in (
+                intent.dish_preference, intent.cuisine, intent.restaurant_preference,
+                intent.spice_preference, intent.max_spice, intent.max_eta_minutes))):
+        return {"ok": True, "code": "CLARIFICATION_REQUIRED", "data": {
+            "question": "What kind of dish or cuisine would you like?"}}
+    records, searched, exhausted = [], None, False
     wanted = (intent.dish_preference or ledger.value("dish_preference") or "").casefold()
-    if wanted:
-        semantic = [x for x in records if wanted in x["dish"]["name"].casefold()]
-        if semantic:
-            records = semantic
+    for page in range(5):
+        searched = await search_candidates(tools, ledger, limit=100, offset=page * 100)
+        payload = unwrap(searched) or {}
+        page_rows = payload.get("items", [])
+        records.extend([row for row in page_rows if wanted in row["dish"]["name"].casefold()]
+                       if wanted else page_rows)
+        exhausted = bool(payload.get("has_more"))
+        if records or not exhausted:
+            break
     if not records:
-        return searched
+        return {"ok": False, "code": "SEARCH_BUDGET_EXHAUSTED" if exhausted else "NO_MATCHING_DISH",
+                "next_action": "narrow_or_continue_search" if exhausted else "offer_valid_alternative"}
     if strategy == "adaptive":
         eligible = pareto_front(records, ledger.ranking_values())
         chosen = sorted(eligible, key=lambda x: candidate_score(x, ledger.ranking_values()))[:4]
@@ -607,14 +721,12 @@ async def deterministic_execute(tools, ledger, intent, strategy, trace):
     best = chosen[0]
     prior = (unwrap(await tools.call("view_cart")) or {})
     ledger.cart_revision = prior.get("revision")
-    action = "replace" if prior.get("items") and prior["items"][0]["restaurant_id"] == best["restaurant"]["id"] else "add"
-    if prior.get("items") and action == "add":
+    if prior.get("items") and (prior.get("restaurant") or {}).get("id") != best["restaurant"]["id"]:
         return {"ok": False, "code": "MULTIPLE_RESTAURANTS", "next_action": "review_cart_before_switching"}
     args = {"dish_id": best["dish"]["id"], "quantity": intent.quantity or ledger.value("quantity", 1)}
+    args.update(spending_arg(ledger))
     if ledger.cart_revision is not None:
         args["expected_revision"] = ledger.cart_revision
-    if action == "replace":
-        args.update(action="replace", old_dish_id=prior["items"][0]["dish_id"])
     return await tools.call("add_to_cart", args)
 
 
@@ -637,8 +749,12 @@ async def execute_basket(tools, ledger, intent, trace):
             trace.event("basket_slot_missing", query=line.dish_preference, search_exhausted=has_more)
             return {"ok": False, "code": status, "next_action": "narrow_constraints_or_offer_alternatives"}
         slots.append(matched)
-    requirements = {"budget": ledger.value("budget"), "max_eta_minutes": ledger.value("max_eta_minutes")}
-    selection = explore_baskets(slots, [line.quantity for line in intent.requested_items], requirements, limit=500)
+    if not slots and (intent.basket_size or 0) > 1:
+        slots = [all_candidates] * intent.basket_size
+    quantities = [line.quantity for line in intent.requested_items] if intent.requested_items else [1] * len(slots)
+    requirements = {"budget": ledger.value("budget"), "max_eta_minutes": ledger.value("max_eta_minutes"),
+                    "distinct_dishes": not intent.requested_items}
+    selection = explore_baskets(slots, quantities, requirements, limit=500)
     trace.event("basket_exploration", status=selection["status"], examined=selection["examined"],
                 combinations=selection["combination_count"], pareto_count=len(selection["baskets"]))
     if not selection["baskets"]:
@@ -647,11 +763,12 @@ async def execute_basket(tools, ledger, intent, trace):
     basket = selection["baskets"][0]
     prior = unwrap(await tools.call("view_cart")) or {}
     ledger.cart_revision = prior.get("revision")
-    if prior.get("items") and prior["items"][0].get("restaurant_id") != basket["restaurant_id"]:
+    if prior.get("items") and (prior.get("restaurant") or {}).get("id") != basket["restaurant_id"]:
         return {"ok": False, "code": "MULTIPLE_RESTAURANTS", "next_action": "review_cart_before_switching"}
     outcomes = []
     for line in basket["items"]:
         args = {"dish_id": line["candidate"]["dish"]["id"], "quantity": line["quantity"]}
+        args.update(spending_arg(ledger))
         if ledger.cart_revision is not None:
             args["expected_revision"] = ledger.cart_revision
         result = await tools.call("add_to_cart", args)
@@ -668,14 +785,16 @@ async def run_structured(tools, inference, model, trace, profile, ledger, user_t
     if not intent:
         return {"ok": False, "code": "MODEL_OUTPUT_INVALID", "next_action": "ask_user_to_rephrase"}
     ledger.update(intent)
-    trace.event("intent_extracted", operation=intent.operation, uncertain=intent.uncertain)
+    trace.event("intent_extracted", operation=intent.operation, uncertain=intent.uncertain,
+                dish_preference=intent.dish_preference, cuisine=intent.cuisine,
+                spice_preference=intent.spice_preference, quantity_mode=intent.quantity_mode)
     return await deterministic_execute(tools, ledger, intent, "structured", trace)
 
 
-async def run_adaptive(tools, inference, model, trace, profile, ledger, user_text):
+async def run_adaptive(tools, inference, model, trace, profile, ledger, user_text, prepared_intent=None):
     observations = []
     prior_paths = []
-    intent = extract_intent(inference, model, trace, profile, ledger, user_text)
+    intent = prepared_intent or extract_intent(inference, model, trace, profile, ledger, user_text)
     if not intent:
         return {"ok": False, "code": "MODEL_OUTPUT_INVALID"}
     ledger.update(intent)
@@ -687,10 +806,13 @@ async def run_adaptive(tools, inference, model, trace, profile, ledger, user_tex
                             for row in current["items"])
                 if not named:
                     return {"ok": True, "code": "CLARIFICATION_REQUIRED", "data": {"question": "Which cart item should I change?"}}
-            intent.operation = "set_quantity"
+            if intent.quantity_mode is None:
+                return {"ok": True, "code": "CLARIFICATION_REQUIRED", "data": {"question": "Should I add that many or set the total quantity?"}}
+            if intent.quantity_mode == "set":
+                intent.operation = "set_quantity"
             return await deterministic_execute(tools, ledger, intent, "adaptive", trace)
     for turn in range(4):
-        if intent.operation in ("clarify", "track", "clear", "remove", "set_quantity", "checkout"):
+        if intent.operation in ("clarify", "track", "cancel", "explore", "view_cart", "clear", "remove", "replace", "set_quantity", "checkout"):
             result = await deterministic_execute(tools, ledger, intent, "adaptive", trace)
             return result
         planning_messages = messages_for(profile, ledger, user_text, observations)
@@ -744,15 +866,17 @@ async def run_adaptive(tools, inference, model, trace, profile, ledger, user_tex
                         **({"budget": ledger.value("budget")} if ledger.value("budget") is not None else {})}))
                 result = {"ok": True, "code": "CANDIDATES_COMPARED", "data": {"menus": menus}}
         elif path == "add":
-            if len(intent.requested_items) > 1:
+            if len(intent.requested_items) > 1 or (intent.basket_size or 0) > 1:
                 return await execute_basket(tools, ledger, intent, trace)
-            picked = observations[-1] if observations else None
-            candidate = picked.get("candidate") if picked else None
+            candidate = next((row.get("candidate") for row in reversed(observations)
+                              if row.get("candidate")), None)
             if not candidate:
                 result = await search_candidates(tools, ledger, 100)
                 candidates = (unwrap(result) or {}).get("items", [])
+                if intent.dish_preference:
+                    candidates = [row for row in candidates if intent.dish_preference.casefold() in row["dish"]["name"].casefold()]
                 if not candidates:
-                    return result
+                    return {"ok": False, "code": "NO_MATCHING_DISH", "next_action": "narrow_or_continue_search"}
                 eligible = pareto_front(candidates, ledger.ranking_values())
                 candidate = sorted(eligible, key=lambda x: candidate_score(x, ledger.ranking_values()))[0]
             cart = unwrap(await tools.call("view_cart")) or {}
@@ -762,7 +886,8 @@ async def run_adaptive(tools, inference, model, trace, profile, ledger, user_tex
             args = {"dish_id": candidate["dish"]["id"],
                     "quantity": intent.quantity or ledger.value("quantity", 1),
                     **({"expected_revision": ledger.cart_revision} if ledger.cart_revision is not None else {})}
-            if cart.get("items") and intent.quantity is not None and any(
+            args.update(spending_arg(ledger))
+            if cart.get("items") and intent.quantity_mode == "set" and any(
                     row.get("dish_id") == candidate["dish"]["id"] for row in cart["items"]):
                 args["action"] = "set"
             result = await tools.call("add_to_cart", args)
@@ -779,6 +904,29 @@ async def run_adaptive(tools, inference, model, trace, profile, ledger, user_tex
         observations.append({"result": result, "candidate": candidate})
         trace.event("observation", code=result.get("code"), candidate_id=candidate["dish"]["id"] if candidate else None)
     return {"ok": False, "code": "EXECUTION_BUDGET_EXHAUSTED", "next_action": "summarize_partial_state"}
+
+
+async def run_selective(tools, inference, model, trace, profile, ledger, user_text):
+    intent = extract_intent(inference, model, trace, profile, ledger, user_text)
+    if intent is None:
+        return {"ok": False, "code": "MODEL_OUTPUT_INVALID"}
+    ledger.update(intent)
+    direct_operations = {"clarify", "track", "cancel", "explore", "view_cart", "clear", "remove", "replace", "set_quantity", "checkout"}
+    if intent.operation in direct_operations:
+        trace.event("selective_route", route="direct", reason=intent.operation)
+        return await deterministic_execute(tools, ledger, intent, "structured", trace)
+    if len(intent.requested_items) > 1 or (intent.basket_size or 0) > 1:
+        trace.event("selective_route", route="basket", reason="multiple_requested_items")
+        return await execute_basket(tools, ledger, intent, trace)
+    if intent.dish_preference:
+        trace.event("selective_route", route="structured", reason="named_dish")
+        return await deterministic_execute(tools, ledger, intent, "structured", trace)
+    trace.event("selective_route", route="structured", reason="single_candidate_path")
+    result = await deterministic_execute(tools, ledger, intent, "structured", trace)
+    if result.get("code") in ("SEARCH_BUDGET_EXHAUSTED", "SEARCH_EXHAUSTED", "TOOL_TRANSPORT_FAILURE"):
+        trace.event("selective_route", route="adaptive_recovery", reason=result["code"])
+        return await run_adaptive(tools, inference, model, trace, profile, ledger, user_text, intent)
+    return result
 
 
 async def run_autonomous(tools, inference, model, trace, profile, ledger, user_text, max_rounds=5):
@@ -806,7 +954,9 @@ async def run_autonomous(tools, inference, model, trace, profile, ledger, user_t
                 trace.failures.append({"type": "model_output", "category": "invalid_tool_arguments"})
                 args = {}
             result = await tools.call(name, args)
-            prompt.append({"role": "tool", "tool_call_id": call["id"], "content": json.dumps(result, ensure_ascii=False)})
+            compact = compact_tool_result(name, result)
+            trace.event("tool_context", tool=name, bytes=len(json.dumps(compact, ensure_ascii=False).encode("utf-8")))
+            prompt.append({"role": "tool", "tool_call_id": call["id"], "content": json.dumps(compact, ensure_ascii=False)})
             if name == "preview_order" and result.get("ok"):
                 return {"ok": True, "code": "PREVIEW_READY", "data": result.get("data")}
             if name == "place_order" and result.get("code") in ("CONSENT_REQUIRED", "HIGH_VALUE_CONSENT_REQUIRED"):
@@ -827,7 +977,7 @@ class Session:
     client: Any
     inference: InferenceClient
     model: str
-    strategy: Literal["autonomous", "structured", "adaptive"]
+    strategy: Literal["autonomous", "structured", "adaptive", "selective"]
     profile: dict[str, Any]
     trace: Trace
     ledger: ConstraintLedger
@@ -841,20 +991,53 @@ class Session:
         return cls(client, inference, model, strategy, profile, trace, ledger,
                    MCPTools(client, trace, ledger))
 
-    async def turn(self, text, consent_event=False, high_value_event=False):
+    async def prepare_preview(self):
+        cart = unwrap(await self.tools.call("view_cart")) or {}
+        if not cart.get("items"):
+            return {"ok": False, "code": "EMPTY_CART"}
+        return await self.tools.call("preview_order")
+
+    async def confirm_preview(self, reviewed_revision, reviewed_total_rupees):
+        preview = self.ledger.pending_preview
+        if not preview or not self.tools.confirmation:
+            return {"ok": False, "code": "CONFIRMATION_REQUIRED"}
+        details = preview["preview"]
+        if (details.get("cart_revision") != reviewed_revision or
+                details.get("grand_total_rupees") != reviewed_total_rupees):
+            self.trace.event("consent_rejected", reason="reviewed_snapshot_mismatch")
+            return {"ok": False, "code": "REVIEWED_SNAPSHOT_MISMATCH"}
+        cart = unwrap(await self.tools.call("view_cart")) or {}
+        if cart.get("revision") != reviewed_revision or cart.get("grand_total_rupees") != reviewed_total_rupees:
+            self.trace.event("consent_rejected", reason="cart_changed")
+            return {"ok": False, "code": "CART_CHANGED"}
+        self.ledger.user_consent = True
+        self.trace.event("simulated_user_consent", preview_revision=reviewed_revision,
+                         total_rupees=reviewed_total_rupees)
+        if preview.get("high_value_confirmation_required"):
+            return {"ok": False, "code": "HIGH_VALUE_CONSENT_REQUIRED",
+                    "next_action": "request_separate_user_decision"}
+        return await self.tools.call("place_order")
+
+    async def confirm_high_value(self, reviewed_revision, reviewed_total_rupees):
+        preview = self.ledger.pending_preview
+        if not self.ledger.user_consent or not preview or not preview.get("high_value_confirmation_required"):
+            return {"ok": False, "code": "HIGH_VALUE_CONSENT_REQUIRED"}
+        details = preview["preview"]
+        if details.get("cart_revision") != reviewed_revision or details.get("grand_total_rupees") != reviewed_total_rupees:
+            return {"ok": False, "code": "REVIEWED_SNAPSHOT_MISMATCH"}
+        cart = unwrap(await self.tools.call("view_cart")) or {}
+        if cart.get("revision") != reviewed_revision or cart.get("grand_total_rupees") != reviewed_total_rupees:
+            return {"ok": False, "code": "CART_CHANGED"}
+        self.ledger.high_value_consent = True
+        self.trace.event("simulated_high_value_consent", preview_revision=reviewed_revision,
+                         total_rupees=reviewed_total_rupees)
+        acknowledged = await self.tools.call("place_order")
+        if not acknowledged.get("ok"):
+            return acknowledged
+        return await self.tools.call("place_order")
+
+    async def turn(self, text):
         self.conversation.append(text)
-        if consent_event:
-            if self.ledger.pending_preview:
-                self.ledger.user_consent = True
-                self.trace.event("simulated_user_consent", preview_revision=self.ledger.pending_preview.get("cart_revision"))
-            else:
-                self.trace.event("consent_rejected", reason="no_pending_preview")
-        if high_value_event:
-            if self.ledger.user_consent and self.ledger.pending_preview and self.ledger.pending_preview.get("high_value_confirmation_required"):
-                self.ledger.high_value_consent = True
-                self.trace.event("simulated_high_value_consent", total_rupees=self.ledger.pending_preview.get("total_rupees"))
-            else:
-                self.trace.event("high_value_consent_rejected", reason="no_matching_pending_preview")
         if self.strategy == "autonomous":
             prior = "\n".join(f"User turn {i + 1}: {line}" for i, line in enumerate(self.conversation))
             return await run_autonomous(self.tools, self.inference, self.model, self.trace,
@@ -863,6 +1046,10 @@ class Session:
             context = "\n".join(f"Turn {i + 1}: {message}" for i, message in enumerate(self.conversation))
             return await run_structured(self.tools, self.inference, self.model, self.trace,
                                         self.profile, self.ledger, context)
+        if self.strategy == "selective":
+            context = "\n".join(f"Turn {i + 1}: {message}" for i, message in enumerate(self.conversation))
+            return await run_selective(self.tools, self.inference, self.model, self.trace,
+                                       self.profile, self.ledger, context)
         context = "\n".join(f"Turn {i + 1}: {message}" for i, message in enumerate(self.conversation))
         return await run_adaptive(self.tools, self.inference, self.model, self.trace,
                                   self.profile, self.ledger, context)

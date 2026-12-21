@@ -31,10 +31,12 @@ class InferenceFailure(Exception):
 
 
 class InferenceClient:
-    def __init__(self, token, base=API_BASE, timeout=35.0, retries=1):
+    def __init__(self, token, base=API_BASE, timeout=35.0, retries=1, max_requests=None):
         self.client = httpx.Client(base_url=base, timeout=timeout,
                                    headers={"Authorization": f"Bearer {token}"})
         self.retries = retries
+        self.max_requests = max_requests
+        self.request_count = 0
 
     def close(self):
         self.client.close()
@@ -61,6 +63,9 @@ class InferenceClient:
         return self._send("GET", "/models").json()["data"]
 
     def complete(self, model, messages, **options):
+        if self.max_requests is not None and self.request_count >= self.max_requests:
+            raise InferenceFailure(0, "model_request_budget")
+        self.request_count += 1
         body = {"model": model, "messages": messages, **options}
         return self._send("POST", "/chat/completions", json=body).json()
 
