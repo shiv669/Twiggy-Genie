@@ -14,6 +14,8 @@ The script generates separate 256-bit hex database passwords and stores them as 
 
 The app uses `sslmode=verify-full` and a checked-in public RDS Sydney CA bundle. The database is created with `publiclyAccessible=false`. The script refuses to deploy if it observes public database access. The public Lightsail endpoint uses managed HTTPS. The actual URL is written to sanitized `aws/deployment.json` after `/ready` succeeds; no URL exists before provisioning. The API path is `/api/eval/token` and MCP path is exactly `/mcp`.
 
+After the bootstrap deployment is replaced, run `./aws/rotate-bootstrap-password.ps1` to invalidate the master credential retained in old deployment history. It updates the encrypted local secret file and checks that the target is the private Twiggy database in the expected account. The ordinary API continues using its separate restricted role.
+
 The script never deletes an AWS resource after failure. Inspect Twiggy logs and state, then rerun the idempotent script. It retains old Lightsail deployment versions for rollback. To restore a previous version:
 
 ```powershell
