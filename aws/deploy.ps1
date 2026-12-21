@@ -143,6 +143,10 @@ if (-not $apiAlreadyPresent -or $latest.containers.api.image -ne $image) {
             path='/ready';successCodes='200'}}
     }
 }
+Wait-For {
+    $progress = aws lightsail get-container-service-deployments --region $region --service-name $serviceName --query 'sort_by(deployments,&version)[-1].state' --output text
+    if ($progress -eq 'ACTIVE') {'READY'} else {$progress}
+} 'Twiggy API deployment'
 $ready = $false
 for ($attempt=0; $attempt -lt 60; $attempt++) {
     try {
