@@ -92,9 +92,16 @@ $hostName = ([uri]$publicUrl).Host
 
 docker build --tag "twiggy-genie-api:$version" . > $null
 if ($LASTEXITCODE -ne 0) { throw 'Docker build failed' }
-$push = aws lightsail push-container-image --region $region --service-name $serviceName --label "twiggy-$version" --image "twiggy-genie-api:$version" --output json | ConvertFrom-Json
-if ($LASTEXITCODE -ne 0 -or -not $push.image.image) { throw 'Image push failed' }
-$image = $push.image.image
+$published = aws lightsail get-container-images --region $region --service-name $serviceName --output json | ConvertFrom-Json
+if ($LASTEXITCODE -ne 0) { throw 'Could not discover existing Twiggy images' }
+$image = @($published.containerImages | Where-Object { $_.image -like "*:twiggy-genie-api.twiggy-$version.*" } | Select-Object -First 1).image
+if (-not $image) {
+    & aws lightsail push-container-image --region $region --service-name $serviceName --label "twiggy-$version" --image "twiggy-genie-api:$version" > $null
+    if ($LASTEXITCODE -ne 0) { throw 'Image push failed' }
+    $published = aws lightsail get-container-images --region $region --service-name $serviceName --output json | ConvertFrom-Json
+    $image = @($published.containerImages | Where-Object { $_.image -like "*:twiggy-genie-api.twiggy-$version.*" } | Select-Object -First 1).image
+    if (-not $image) { throw 'Uploaded image not found in Lightsail image registry' }
+}
 $common = @{PORT='8000';TWIGGY_ENV='production';PGSSLROOTCERT='/app/certs/rds-ap-southeast-2.crt'}
 $masterEnv = $common.Clone()
 $masterEnv.DATABASE_URL = "postgresql://twiggyadmin:$master@${dbHost}:5432/twiggy"
