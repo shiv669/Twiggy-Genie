@@ -1,0 +1,10 @@
+﻿{
+    "service":  "twiggy-genie-api",
+    "sourceCommit":  "6aaa6e0a062a97685c8dee11987c8f05ec47be09",
+    "url":  "https://twiggy-genie-api.ahrd9t8xc4ys6.ap-southeast-2.cs.amazonlightsail.com/",
+    "database":  "twiggy-genie-db",
+    "region":  "ap-southeast-2",
+    "image":  ":twiggy-genie-api.twiggy-20b17d8f3202.1",
+    "deployedAt":  "2026-12-21T14:53:05.3479163Z",
+    "account":  "642804682752"
+}

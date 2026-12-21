@@ -76,6 +76,20 @@ All tool results have `ok`, `code`, `data`, `next_action`, and `request_id`. Dom
 
 For totals above Rs 2,000, call `preview_order`, show the exact total, then call `place_order` with `action=acknowledge_high_value`, the original confirmation ID, and `acknowledged_total_rupees`. After the server returns `high_value_confirmation_id`, call `place_order` again with both IDs. The server checks ownership, exact amount, revision, profile, expiry and current catalogue state. A future Genie interface must obtain this acknowledgment through a separate user action. An external assistant completing the protocol alone cannot prove a human approved it.
 
-Set `MCP_ALLOWED_HOSTS` to exact public Host header values and optionally `MCP_ALLOWED_ORIGINS` for trusted browser clients. Keep PostgreSQL credentials in environment variables. Run one server worker if legacy session support is required; the SDK stores legacy transport sessions per process. The modern protocol is sessionless. Use HTTPS at the public edge. Migrations and seeding are separate operator steps; this local checkpoint is not deployed.
+Set `MCP_ALLOWED_HOSTS` to exact public Host header values and optionally `MCP_ALLOWED_ORIGINS` for trusted browser clients. Keep PostgreSQL credentials in environment variables. Run one server worker if legacy session support is required; the SDK stores legacy transport sessions per process. The modern protocol is sessionless. Use HTTPS at the public edge. Migrations and seeding are separate operator steps.
 
 Catalogue allergen labels are used as supplied; an unknown label fails closed, but an unlisted ingredient cannot be inferred from the dataset. MCP Apps are supported by the SDK but a compatible rendered client was unavailable here, so the structured tool responses remain the complete interface. OpenTelemetry API is present but its SDK/exporter is absent; JSON traces are emitted to the server log without tokens or addresses.
+
+## Public Sydney deployment
+
+The live simulated service is `https://twiggy-genie-api.ahrd9t8xc4ys6.ap-southeast-2.cs.amazonlightsail.com`. MCP clients connect to `https://twiggy-genie-api.ahrd9t8xc4ys6.ap-southeast-2.cs.amazonlightsail.com/mcp` using Streamable HTTP. Obtain a personal evaluation bearer first:
+
+```powershell
+$base = 'https://twiggy-genie-api.ahrd9t8xc4ys6.ap-southeast-2.cs.amazonlightsail.com'
+$body = '{"diet":"veg","allergens":["peanut"],"city":"Bengaluru","budget":500}'
+$token = (Invoke-RestMethod -Method Post -Uri "$base/api/eval/token" -ContentType 'application/json' -Body $body).token
+```
+
+Configure your MCP client with the exact `/mcp` URL and `Authorization: Bearer <your token>`. Each token request creates a new isolated simulated user. Never put the bearer in a URL or a shared repository file. The deterministic city reference point is simulated and no real restaurant is contacted.
+
+The approved AWS resources are a Small Lightsail container and a private PostgreSQL 16 Micro database in `ap-southeast-2`, about $30/month before taxes and extras. Credit eligibility is unverified. [Deployment and rollback commands](aws/README.md) use exact Twiggy names. Public SDK acceptance passed 72 checks with modern `2026-07-28` and legacy `2025-11-25` clients; eight concurrent placement attempts produced one order. Legacy session cross-user isolation passed. MCP Inspector CLI 2.20.0 completed a public search, menu, cart, preview, placement, track and cancellation journey. Local Windows Node 22.14.0 is below Inspector 2.20.0's declared minimum even though these CLI calls completed; upgrade Node before relying on Inspector for ongoing work.
