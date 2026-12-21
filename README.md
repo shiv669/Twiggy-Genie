@@ -93,3 +93,7 @@ $token = (Invoke-RestMethod -Method Post -Uri "$base/api/eval/token" -ContentTyp
 Configure your MCP client with the exact `/mcp` URL and `Authorization: Bearer <your token>`. Each token request creates a new isolated simulated user. Never put the bearer in a URL or a shared repository file. The deterministic city reference point is simulated and no real restaurant is contacted.
 
 The approved AWS resources are a Small Lightsail container and a private PostgreSQL 16 Micro database in `ap-southeast-2`, about $30/month before taxes and extras. Credit eligibility is unverified. [Deployment and rollback commands](aws/README.md) use exact Twiggy names. Public SDK acceptance passed 72 checks with modern `2026-07-28` and legacy `2025-11-25` clients; eight concurrent placement attempts produced one order. Legacy session cross-user isolation passed. MCP Inspector CLI 2.20.0 completed a public search, menu, cart, preview, placement, track and cancellation journey. Local Windows Node 22.14.0 is below Inspector 2.20.0's declared minimum even though these CLI calls completed; upgrade Node before relying on Inspector for ongoing work.
+
+## Inference capability checkpoint
+
+The local [NVIDIA capability probe](docs/inference-capabilities.md) compares actual hosted Nemotron and Qwen requests without accessing the commerce backend. Run `./.ven/Scripts/python.exe scripts/inference_capabilities.py` after adding `NVIDIA_API` to the ignored root `.env`. The reusable adapter is experimental and is not deployed to AWS. No Genie agent or checkout UI exists yet.
