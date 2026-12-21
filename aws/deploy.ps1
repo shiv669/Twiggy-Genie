@@ -13,7 +13,8 @@ if ($LASTEXITCODE -ne 0 -or $identity.Account -ne $account) { throw 'Unexpected 
 Set-Location (Resolve-Path (Join-Path $PSScriptRoot '..'))
 $commit = (git rev-parse HEAD).Trim()
 if ($LASTEXITCODE -ne 0 -or (git status --porcelain)) { throw 'Commit and review all source changes before deployment' }
-$version = $commit.Substring(0,12)
+$imageCommit = (git rev-list -1 HEAD -- Dockerfile requirements-linux.lock src scripts migrations twiggy_genie_v1 certs).Trim()
+$version = $imageCommit.Substring(0,12)
 $plugin = Join-Path (Get-Location) 'tools\lightsailctl.exe'
 if (-not (Test-Path $plugin)) { throw 'Download official lightsailctl into tools\lightsailctl.exe first' }
 $env:PATH = (Split-Path $plugin) + [IO.Path]::PathSeparator + $env:PATH
@@ -106,27 +107,41 @@ $common = @{PORT='8000';TWIGGY_ENV='production';PGSSLROOTCERT='/app/certs/rds-ap
 $masterEnv = $common.Clone()
 $masterEnv.DATABASE_URL = "postgresql://twiggyadmin:$master@${dbHost}:5432/twiggy"
 $masterEnv.TWIGGY_APP_PASSWORD = $appPassword
-Invoke-LightsailJson 'create-container-service-deployment' @{
-    serviceName=$serviceName;
-    containers=@{bootstrap=@{image=$image;command=@('sh','-c','python scripts/bootstrap.py && sleep 3600');environment=$masterEnv}}
+$history = aws lightsail get-container-service-deployments --region $region --service-name $serviceName --output json | ConvertFrom-Json
+if ($LASTEXITCODE -ne 0) { throw 'Could not inspect Twiggy deployments' }
+$latest = @($history.deployments | Sort-Object version -Descending | Select-Object -First 1)[0]
+$apiAlreadyPresent = $latest -and $latest.containers.api
+if (-not $apiAlreadyPresent) {
+    if (-not $latest) {
+        Invoke-LightsailJson 'create-container-service-deployment' @{
+            serviceName=$serviceName;
+            containers=@{bootstrap=@{image=$image;command=@('sh','-c','python scripts/bootstrap.py && sleep 3600');environment=$masterEnv}}
+        }
+    } elseif (-not $latest.containers.bootstrap) { throw 'Unexpected existing Twiggy deployment' }
+    $booted = $false
+    for ($attempt=0; $attempt -lt 40; $attempt++) {
+        $lines = aws lightsail get-container-log --region $region --service-name $serviceName --container-name bootstrap --query 'logEvents[].message' --output text 2>$null
+        if ($lines -match 'BOOTSTRAP_COMPLETE restaurants=120 dishes=3000 users=0 orders=0') { $booted=$true; break }
+        Start-Sleep -Seconds 10
+    }
+    if (-not $booted) { throw 'Bootstrap completion was not observed; inspect Twiggy deployment logs before proceeding' }
+    Wait-For {
+        $progress = aws lightsail get-container-service-deployments --region $region --service-name $serviceName --query 'sort_by(deployments,&version)[-1].state' --output text
+        if ($progress -eq 'ACTIVE') {'READY'} else {$progress}
+    } 'Twiggy bootstrap deployment'
 }
-$booted = $false
-for ($attempt=0; $attempt -lt 40; $attempt++) {
-    $lines = aws lightsail get-container-log --region $region --service-name $serviceName --container-name bootstrap --query 'logEvents[].message' --output text 2>$null
-    if ($lines -match 'BOOTSTRAP_COMPLETE restaurants=120 dishes=3000 users=0 orders=0') { $booted=$true; break }
-    Start-Sleep -Seconds 10
-}
-if (-not $booted) { throw 'Bootstrap completion was not observed; inspect Twiggy deployment logs before proceeding' }
 $application = $common.Clone()
 $application.DATABASE_URL = "postgresql://twiggy_app:$appPassword@${dbHost}:5432/twiggy"
 $application.MCP_ALLOWED_HOSTS = $hostName
 $application.MCP_ALLOWED_ORIGINS = 'http://localhost:6274,http://127.0.0.1:6274'
-Invoke-LightsailJson 'create-container-service-deployment' @{
-    serviceName=$serviceName;
-    containers=@{api=@{image=$image;environment=$application;ports=@{'8000'='HTTP'}}};
-    publicEndpoint=@{containerName='api';containerPort=8000;healthCheck=@{
-        healthyThreshold=2;unhealthyThreshold=2;timeoutSeconds=5;intervalSeconds=10;
-        path='/ready';successCodes='200'}}
+if (-not $apiAlreadyPresent -or $latest.containers.api.image -ne $image) {
+    Invoke-LightsailJson 'create-container-service-deployment' @{
+        serviceName=$serviceName;
+        containers=@{api=@{image=$image;environment=$application;ports=@{'8000'='HTTP'}}};
+        publicEndpoint=@{containerName='api';containerPort=8000;healthCheck=@{
+            healthyThreshold=2;unhealthyThreshold=2;timeoutSeconds=5;intervalSeconds=10;
+            path='/ready';successCodes='200'}}
+    }
 }
 $ready = $false
 for ($attempt=0; $attempt -lt 60; $attempt++) {
