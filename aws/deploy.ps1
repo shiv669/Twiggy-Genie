@@ -12,7 +12,8 @@ $identity = aws sts get-caller-identity --region $region --output json | Convert
 if ($LASTEXITCODE -ne 0 -or $identity.Account -ne $account) { throw 'Unexpected AWS account' }
 Set-Location (Resolve-Path (Join-Path $PSScriptRoot '..'))
 $commit = (git rev-parse HEAD).Trim()
-if ($LASTEXITCODE -ne 0 -or (git status --porcelain)) { throw 'Commit and review all source changes before deployment' }
+$pending = @(git status --porcelain | Where-Object { $_ -notmatch 'aws/deployment\.json$' })
+if ($LASTEXITCODE -ne 0 -or $pending.Count -gt 0) { throw 'Commit and review all source changes before deployment' }
 $imageCommit = (git rev-list -1 HEAD -- Dockerfile requirements-linux.lock src scripts migrations twiggy_genie_v1 certs).Trim()
 $version = $imageCommit.Substring(0,12)
 $plugin = Join-Path (Get-Location) 'tools\lightsailctl.exe'
