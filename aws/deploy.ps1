@@ -81,7 +81,7 @@ if ($existingService.Count -eq 0) {
     if ($LASTEXITCODE -ne 0) { throw 'Container service creation failed' }
 }
 Wait-For { $item=@(Read-Databases)[0]; if ($item.state -eq 'available') {'READY'} else {$item.state} } 'Twiggy database'
-Wait-For { $item=@(Read-Services)[0]; if ($item.state -eq 'READY') {'READY'} else {$item.state} } 'Twiggy container service'
+Wait-For { $item=@(Read-Services)[0]; if ($item.state -in @('READY','RUNNING')) {'READY'} else {$item.state} } 'Twiggy container service'
 $database = @(Read-Databases)[0]
 if ($database.publiclyAccessible) { throw 'Twiggy database is publicly accessible; refusing deployment' }
 $dbHost = $database.masterEndpoint.address
