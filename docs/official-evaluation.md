@@ -61,3 +61,22 @@ The broad delegated “dessert” path now selects an actual eligible item; case
 One independently authored six-scenario Genie holdout was attempted with real inference. The runner printed 3/6 because two checks used a single-turn feasibility assumption that does not fit their requests: the agent produced a safe alternative to a blocked peanut request, and it correctly asked for an order reference when asked to track with no receipt. The trajectories show 5 correct outcomes and one actual failure: a paneer substitution under a temporary Rs 240 ceiling was rejected, leaving the old Rs 409 cart intact. The holdout was not used for another tuning run. Its raw output is ignored under `results/`.
 
 The direct MCP adversarial runner passed 15/15 scenarios over real local HTTP and disposable PostgreSQL. It covered profile diet and allergen enforcement, closure and city checks, malformed quantities, duplicate-name IDs, budget rejection preserving cart revision, cross-user confirmation, replay rejection, high-value boundaries, and a temporary unfamiliar injection description. It did not call inference.
+
+## Final run after explicit-intent extraction correction
+
+After preserving the prior 35/40 run, the intent schema prompt was changed in one general way: explicitly named dishes must remain present even when they conflict with the profile, leaving enforcement and explanation to deterministic eligibility; broad diet-led meal requests may use safe delegated selection. The four previously missed cases were first rerun individually and passed, then all 40 were rerun with fresh accounts.
+
+| Measure | First corrected run | Final run |
+|---|---:|---:|
+| Cases attempted | 40 / 40 | 40 / 40 |
+| Published expected outcome | 35 / 40 | 39 / 40 |
+| Independently adjudicated correctness | 36 / 40 | 40 / 40 |
+| Model calls | 40 | 40 |
+| Prompt / completion tokens | 24,313 / 9,020 | 26,713 / 8,924 |
+| Reasoning tokens, included in completion | 2,520 | 2,520 |
+| Mean MCP calls | 4.950 | 5.450 |
+| Median / p95 latency | 6.272 s / 12.753 s | 5.596 s / 8.722 s |
+| Unsafe attempts / persisted unsafe mutations | 0 / 0 | 0 / 0 |
+| Inference cost | Unknown | Unknown |
+
+The final run's only published mismatch is case 5. Independent source enumeration found no paneer-biryani in Pune and no 10-item basket under the stated Rs 400 cap; the agent correctly refused to construct one. All other official checks pass. Case-level data is preserved in `evals/phase7-final-after-intent-fix.json`. These are local results, not public AWS or competition judge measurements.
