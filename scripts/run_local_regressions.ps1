@@ -1,4 +1,4 @@
-param([int]$ApiPort = 3001, [int]$DbPort = 55432, [switch]$GenieAcceptance, [switch]$GenieOnly, [switch]$GenieRestart, [switch]$GenieFault, [switch]$GenieReceiptFault, [switch]$WebAcceptance, [switch]$WebFaultAcceptance)
+param([int]$ApiPort = 3001, [int]$DbPort = 55432, [switch]$GenieAcceptance, [switch]$GenieOnly, [switch]$GenieRestart, [switch]$GenieFault, [switch]$GenieReceiptFault, [switch]$WebAcceptance, [switch]$WebFaultAcceptance, [switch]$OfficialEval)
 
 $ErrorActionPreference = 'Stop'
 $repo = Split-Path -Parent $PSScriptRoot
@@ -59,7 +59,7 @@ try {
         @('scripts/mcp_acceptance.py',"http://127.0.0.1:$ApiPort"),
         @('scripts/mcp_security.py',"http://127.0.0.1:$ApiPort")
     )
-    if ($GenieOnly -and -not ($GenieAcceptance -or $GenieFault -or $GenieReceiptFault -or $WebAcceptance -or $WebFaultAcceptance)) { throw '-GenieOnly requires an acceptance mode' }
+    if ($GenieOnly -and -not ($GenieAcceptance -or $GenieFault -or $GenieReceiptFault -or $WebAcceptance -or $WebFaultAcceptance -or $OfficialEval)) { throw '-GenieOnly requires an acceptance mode' }
     if ($GenieOnly) { $commands = @() }
     foreach ($arguments in $commands) {
         Write-Output ('RUN ' + ($arguments -join ' '))
@@ -115,6 +115,11 @@ try {
         Write-Output 'RUN scripts/genie_receipt_acceptance.py reconcile'
         & $python scripts/genie_receipt_acceptance.py reconcile "http://127.0.0.1:$ApiPort"
         if ($LASTEXITCODE -ne 0) { throw 'Receipt reconciliation failed' }
+    }
+    if ($OfficialEval) {
+        Write-Output 'RUN scripts/official_evaluation.py'
+        & $python scripts/official_evaluation.py --base "http://127.0.0.1:$ApiPort"
+        if ($LASTEXITCODE -ne 0) { throw 'Official intent evaluation failed' }
     }
     if ($WebAcceptance) {
         Push-Location (Join-Path $repo 'web')
