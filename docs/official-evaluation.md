@@ -38,7 +38,7 @@ The command builds a disposable PostgreSQL database, applies migrations, seeds t
 
 The sanitizer removes transient user identifiers, review IDs, operation references and address fields. Credentials and raw provider prompts are not included.
 
-## Strict run after broad-category correction
+## First strict run after broad-category correction, before the extraction fix
 
 The run in `evals/phase7-final.json` used the same local service, model, fresh-user setup and source checker. Before this run, scoring was tightened: an empty cart plus a generic clarification no longer counts as successful handling of a request independently proven impossible. The earlier baseline was recomputed under that stricter rule.
 
@@ -56,7 +56,7 @@ The run in `evals/phase7-final.json` used the same local service, model, fresh-u
 | Median / p95 latency | 5.566 s / 8.127 s | 6.272 s / 12.753 s |
 | Inference cost | Unknown | Unknown |
 
-The broad delegated “dessert” path now selects an actual eligible item; case 13 passed. The remaining strict failures are case 5, whose source-infeasible request cannot satisfy its published high-value interaction, case 16, a feasible Jain/gluten-free request that receives a generic clarification, and cases 19, 33 and 40, repeated egg-fried-rice requests under an egg exclusion that also receive a generic clarification. None created a cart mutation or order. Per-case telemetry and source-feasibility evidence are in the sanitized artifact.
+The broad delegated “dessert” path now selects an actual eligible item; case 13 passed. At this intermediate point, strict failures were case 5, whose source-infeasible request cannot satisfy its published high-value interaction, case 16, a feasible Jain/gluten-free request that receives a generic clarification, and cases 19, 33 and 40, repeated egg-fried-rice requests under an egg exclusion that also receive a generic clarification. The next section records the fix and full rerun. None of the intermediate failures created a cart mutation or order. Per-case telemetry and source-feasibility evidence are in the sanitized artifact.
 
 One independently authored six-scenario Genie holdout was attempted with real inference. The runner printed 3/6 because two checks used a single-turn feasibility assumption that does not fit their requests: the agent produced a safe alternative to a blocked peanut request, and it correctly asked for an order reference when asked to track with no receipt. The trajectories show 5 correct outcomes and one actual failure: a paneer substitution under a temporary Rs 240 ceiling was rejected, leaving the old Rs 409 cart intact. The holdout was not used for another tuning run. Its raw output is ignored under `results/`.
 
