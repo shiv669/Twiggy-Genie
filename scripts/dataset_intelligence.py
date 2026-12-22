@@ -5,6 +5,7 @@ from __future__ import annotations
 import collections
 import csv
 import hashlib
+import itertools
 import json
 import math
 import re
@@ -104,6 +105,35 @@ def main():
             "jain_friendly": sum(d["jain_friendly"] for d in local),
         }
 
+    basket_coverage = {}
+    for city in cities:
+        for diet in ("veg", "jain", "eggetarian", "nonveg"):
+            by_place = collections.defaultdict(list)
+            for dish in dishes:
+                place = restaurant_by_id[dish["restaurant_id"]]
+                if place["city"] != city or not place["is_open"]:
+                    continue
+                allowed = (diet == "nonveg" or
+                           diet == "veg" and dish["veg_type"] == "veg" or
+                           diet == "eggetarian" and dish["veg_type"] in ("veg", "egg") or
+                           diet == "jain" and dish["veg_type"] == "veg" and dish["jain_friendly"])
+                if allowed:
+                    by_place[place["id"]].append(dish)
+            pairs = [(left, right) for group in by_place.values()
+                     for left, right in itertools.combinations(group, 2)
+                     if left["name"].casefold() != right["name"].casefold()]
+            minimum = min(pairs, key=lambda pair: (pair[0]["price"] + pair[1]["price"],
+                                                   pair[0]["id"], pair[1]["id"]), default=None)
+            key = f"{city}|{diet}"
+            basket_coverage[key] = {
+                "distinct_name_pairs_same_restaurant": len(pairs),
+                "pairs_under_300_rupees": sum(left["price"] + right["price"] <= 300 for left, right in pairs),
+                "restaurants_with_pair_under_300": len({left["restaurant_id"] for left, right in pairs
+                                                         if left["price"] + right["price"] <= 300}),
+                "minimum_pair_total_rupees": minimum[0]["price"] + minimum[1]["price"] if minimum else None,
+                "minimum_pair_dish_ids": [minimum[0]["id"], minimum[1]["id"]] if minimum else [],
+            }
+
     allergens = collections.Counter(a for d in dishes for a in d["allergens"])
     missing_allergens = sum(not d["allergens"] for d in dishes)
     price = [d["price"] for d in dishes]
@@ -149,6 +179,7 @@ def main():
                    "foreign_key_orphans": sum(d["restaurant_id"] not in restaurant_by_id for d in dishes)},
         "csv_json_field_mismatches": csv_mismatches,
         "cities": city_rollup,
+        "two_distinct_dish_basket_coverage": basket_coverage,
         "duplicate_name_identity": {
             "same_restaurant_same_name_groups": len(collision_groups),
             "groups_with_different_price": sum("price" in g["different_fields"] for g in collision_groups),

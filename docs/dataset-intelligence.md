@@ -12,6 +12,8 @@ There are 739 groups with repeated case-folded dish names inside one restaurant.
 
 The dish price median is Rs 277; the 25th and 75th percentiles are Rs 187 and Rs 343, with observed endpoints Rs 92 and Rs 706. Linear Pearson correlation is approximately -0.012 between price and dish rating and -0.004 between ETA and dish rating. These near-zero global associations provide no basis for treating price or speed as a rating proxy. They also do not establish local or causal relationships.
 
+An exhaustive same-restaurant pair scan over open dishes finds no two-distinct-name basket under Rs 300 in Chennai or Hyderabad, for any supported diet. Mumbai also has no such Jain pair under that budget. The cheapest eligible pairs in the first two cities total Rs 368. In Bengaluru, Delhi and Pune at least one eligible pair exists under Rs 200 for veg, eggetarian and nonveg profiles; Jain pairs start at Rs 200. This shows why dish-level feasibility cannot stand in for complete-basket feasibility. The audit records pair counts and a minimum-cost witness for each city/diet combination.
+
 Each city has 20 restaurants and 500 dishes. The source marks 9 restaurants closed, covering 225 dishes. Cuisine coverage varies by city, so a city/cuisine request can be infeasible even when the cuisine exists elsewhere. The audit computes the per-city breakdown rather than applying a global cuisine assumption.
 
 ## Safety metadata and untrusted text
