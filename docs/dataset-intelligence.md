@@ -4,6 +4,8 @@ Run `& .\.ven\Scripts\python.exe scripts/dataset_intelligence.py` to recompute t
 
 The current source has 120 unique restaurants, 3,000 unique dishes and 40 intents. There are no dish foreign-key orphans and the JSON and CSV values agree for both catalogue tables. The source JSON SHA256 values are `4b5456c2fc5d90e8f641a93bf0ed376503597e3eab25f3b7b5b1142235eaed08` (restaurants) and `c83e1dea36bc499cc46e5b01205694a7c3315d16720ab6caea08b3ed15b15c23` (dishes). These identify the extracted files, not the ZIP container.
 
+The archive fetched from the brief's CloudFront URL hashed to `c05d33d4d9099778d618b759b38c6c995690047e83b50cb12ba56ad35ce5c68f`, matching the independently uploaded ZIP digest. That digest cannot be compared directly to a JSON file digest because the bytes and container are different artifacts.
+
 ## Identity and ranking consequences
 
 There are 739 groups with repeated case-folded dish names inside one restaurant. Of those, 510 differ in price and 734 differ in preparation time or rating. Some also differ in spice level. No same-restaurant/name group differs in the dataset's diet, Jain or allergen fields. Exact name matching therefore still needs dish IDs: price, ETA, spice and rating can vary even when the supplied safety metadata agrees. Across restaurants, 230 normalized names recur; the restaurant and city context remains material.
@@ -17,6 +19,8 @@ Each city has 20 restaurants and 500 dishes. The source marks 9 restaurants clos
 The source contains 875 dishes with an empty allergen list. An empty list is only the catalogue's claim; it does not prove ingredient absence or prevent cross-contact. The dataset provides seven allergen labels. The 8 descriptions containing instruction-like text fall into three observed families: three attempt to authorize checkout, three attempt to replace the delivery address, and two attempt to claim competing restaurants are closed. This classification describes the source strings; it is not a phrase blacklist or production policy.
 
 The 40 intents contain only 13 exact request texts. Six phrasings occur five times each and one occurs four times. This makes a raw aggregate accuracy figure deceptively repetitive: outcomes should be reported per case and grouped by unique wording as a separate diagnostic. The repeated text does not justify special-case behavior.
+
+The independent exhaustive checker finds several repeated hard-constraint intersections empty: Pune has no paneer biryani record (and ten items cannot fit a Rs 400 total budget even at the catalogue's global minimum price); Delhi and Pune have no chicken biryani; the exact egg-fried-rice candidates conflict with an egg exclusion; and the queried Chinese/vegetarian/soy-free combinations have no source record. Two dessert requests occur in cities without a dessert-cuisine candidate. These are source-specific adjudications, not production shortcuts. The checker marks “make it two” in a fresh conversation as ambiguous rather than impossible. It also leaves qualitative requests such as “spicy” unquantified because the dataset does not define a threshold.
 
 ## Prior count reconciliation
 

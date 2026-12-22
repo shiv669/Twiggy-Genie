@@ -487,11 +487,19 @@ def model_json(inference, model, trace, prompt, **opts):
     latency = round(time.perf_counter() - started, 3)
     trace.model_latencies.append(latency)
     finish = answer.get("choices", [{}])[0].get("finish_reason")
-    trace.event("model_complete", duration_seconds=latency, finish_reason=finish)
+    usage = answer.get("usage")
+    usage_event = {"available": isinstance(usage, dict) and
+                   "prompt_tokens" in usage and "completion_tokens" in usage}
+    if usage_event["available"]:
+        usage_event.update(prompt_tokens=usage["prompt_tokens"],
+                           completion_tokens=usage["completion_tokens"])
+        details = usage.get("completion_tokens_details") or {}
+        if "reasoning_tokens" in details:
+            usage_event["reasoning_tokens"] = details["reasoning_tokens"]
+    trace.event("model_complete", duration_seconds=latency, finish_reason=finish, usage=usage_event)
     if finish == "length":
         trace.truncations += 1
         trace.failures.append({"type": "model_output", "category": "token_truncation"})
-    usage = answer.get("usage")
     if not isinstance(usage, dict) or "prompt_tokens" not in usage or "completion_tokens" not in usage:
         trace.usage_missing += 1
     else:
