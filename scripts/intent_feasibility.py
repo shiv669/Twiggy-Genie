@@ -62,7 +62,7 @@ def request_shape(case):
     quantity_word = re.search(r"\bfor\s+(two|three|four)\b", lowered)
     if quantity_word:
         quantity = {"two": 2, "three": 3, "four": 4}[quantity_word.group(1)]
-    budget_hit = re.search(r"\bunder\s+(\d+)\b", lowered)
+    budget_hit = re.search(r"\b(?:under|below|up\s+to|at\s+most|no\s+more\s+than|at\s+or\s+under)\s+(?:rs\.?\s*)?(\d+)\b", lowered)
     budget = int(budget_hit.group(1)) if budget_hit else case["profile"].get("budget")
     eta_hit = re.search(r"\b(?:arrives?|delivered?)\s+in\s+(\d+)\s+minutes?", lowered)
     max_eta = int(eta_hit.group(1)) if eta_hit else None
@@ -132,7 +132,8 @@ def adjudicate(case):
                            "price": dish["price"], "quantity": shape["quantity"], "eta_minutes": eta})
 
     no_item_context = not shape["cuisine"] and not shape["name_words"] and not shape["restaurant_text"]
-    if re.search(r"\b(?:something nice|make it two|make it|something good)\b", shape["text"], re.I) and no_item_context:
+    if re.search(r"\b(?:something nice|make it two|make it|make that one a pair|double that one|something good)\b",
+                 shape["text"], re.I) and no_item_context:
         status, reason = "AMBIGUOUS_REQUEST", "No existing item or concrete product is specified."
     elif named_places == []:
         status, reason = "PROVEN_INFEASIBLE", "The explicitly named restaurant has no source-catalogue match."

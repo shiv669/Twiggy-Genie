@@ -35,3 +35,12 @@ def test_ten_item_request_does_not_confuse_budget_with_quantity():
     assert outcome["parsed"]["quantity"] == 10
     assert outcome["parsed"]["budget"] == 400
     assert outcome["status"] == "PROVEN_INFEASIBLE"
+
+
+def test_budget_synonyms_and_unresolved_pronouns_are_adjudicated():
+    case = {"id": "private-fixture", "profile": {"diet": "veg", "allergens": [],
+            "city": "Bengaluru", "budget": 500},
+            "text": "Make that one a pair and keep the total at or under Rs 240.", "expect": {}}
+    outcome = oracle.adjudicate(case)
+    assert outcome["status"] == "AMBIGUOUS_REQUEST"
+    assert outcome["parsed"]["budget"] == 240
