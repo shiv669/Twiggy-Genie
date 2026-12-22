@@ -14,7 +14,9 @@ async function proxy(request: NextRequest, context: { params: Promise<{ path: st
   }
   const route = path.join("/");
   const mutation = request.method !== "GET" && request.method !== "HEAD";
-  if (mutation && request.headers.get("origin") !== request.nextUrl.origin) {
+  const scheme = request.headers.get("x-forwarded-proto")?.split(",")[0]?.trim() ?? request.nextUrl.protocol.slice(0, -1);
+  const expectedOrigin = process.env.WEB_ORIGIN ?? `${scheme}://${request.headers.get("host")}`;
+  if (mutation && request.headers.get("origin") !== expectedOrigin) {
     return NextResponse.json({ code: "ORIGIN_REJECTED" }, { status: 403 });
   }
 

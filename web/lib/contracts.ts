@@ -5,7 +5,7 @@ export type Profile = {
 };
 
 export type CartItem = {
-  dish_id: string; name: string; quantity: number; unit_price_rupees: number;
+  dish_id: string; dish_name: string; quantity: number; unit_price_rupees: number;
   line_total_rupees: number;
 };
 

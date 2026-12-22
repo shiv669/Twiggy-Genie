@@ -1,0 +1,255 @@
+"use client";
+
+import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
+import type { Cart, Conversation, GenieEvent, Order, Profile, Review, TurnOutcome } from "@/lib/contracts";
+
+async function api<T>(route: string, options: RequestInit = {}): Promise<T> {
+  const response = await fetch(route, { ...options, cache: "no-store", headers: {
+    ...(options.body ? { "content-type": "application/json" } : {}), ...(options.headers ?? {}),
+  } });
+  const body = await response.json().catch(() => ({}));
+  if (!response.ok) throw Object.assign(new Error(body.code ?? "SERVICE_UNAVAILABLE"), { status: response.status, code: body.code });
+  return body as T;
+}
+
+const money = (amount: number) => `₹${amount.toLocaleString("en-IN")}`;
+const friendlyErrors: Record<string, string> = {
+  PROVIDER_PERMANENT: "Genie can’t reach its food-finding service right now. Your cart is unchanged. Please try again in a little while.",
+  PROVIDER_TIMEOUT: "That took too long. Your cart is unchanged. You can safely try your message again.",
+  TOOL_TRANSPORT_FAILURE: "The menu service is briefly unavailable. Your cart has not been assumed to change.",
+  REVIEW_EXPIRED: "That review has expired. Please review the current cart again before ordering.",
+  CART_CHANGED: "Your cart changed after this review. Please look over the updated items before continuing.",
+};
+
+export function GenieApp({ profile, onLogout, onProfileUpdate }: { profile: Profile; onLogout: () => void; onProfileUpdate: (profile: Profile) => void }) {
+  const [conversation, setConversation] = useState<Conversation | null>(null);
+  const [cart, setCart] = useState<Cart | null>(null);
+  const [review, setReview] = useState<Review | null>(null);
+  const [messages, setMessages] = useState<{ role: "user" | "assistant"; content: string; picks?: TurnOutcome["recommendations"] }[]>([]);
+  const [events, setEvents] = useState<GenieEvent[]>([]);
+  const [traceOpen, setTraceOpen] = useState(false);
+  const [text, setText] = useState("");
+  const [busy, setBusy] = useState(true);
+  const [sending, setSending] = useState(false);
+  const [notice, setNotice] = useState("");
+  const [error, setError] = useState("");
+  const [order, setOrder] = useState<Order | null>(null);
+  const [cartOpen, setCartOpen] = useState(false);
+  const [historyOpen, setHistoryOpen] = useState(false);
+  const [profileOpen, setProfileOpen] = useState(false);
+  const scrollRef = useRef<HTMLDivElement>(null);
+  const streamCursor = useRef(0);
+
+  const refresh = useCallback(async (id: string) => {
+    const [record, state, reviewState] = await Promise.all([
+      api<Conversation>(`/api/genie/conversations/${id}`),
+      api<{ cart: Cart }>(`/api/genie/conversations/${id}/state`),
+      api<{ pending_review: Review | null }>(`/api/genie/conversations/${id}/review`),
+    ]);
+    setConversation(record); setCart(state.cart); setReview(reviewState.pending_review);
+    setMessages((record.messages ?? []).map((message) => ({ role: message.role, content: message.content })));
+    if (record.last_order?.order_id) {
+      const latest = await api<Order>(`/api/orders/${record.last_order.order_id}`).catch(() => null);
+      if (latest) setOrder(latest);
+    }
+  }, []);
+
+  useEffect(() => {
+    let live = true;
+    (async () => {
+      try {
+        const list = await api<{ items: Conversation[] }>("/api/genie/conversations");
+        let chosen = list.items[0];
+        if (!chosen) chosen = await api<Conversation>("/api/genie/conversations", { method: "POST", body: "{}" });
+        if (live) await refresh(chosen.id);
+      } catch { if (live) setError("We couldn’t open your conversation. Please refresh to reconnect."); }
+      finally { if (live) setBusy(false); }
+    })();
+    return () => { live = false; };
+  }, [refresh]);
+
+  useEffect(() => { scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight, behavior: "smooth" }); }, [messages, sending]);
+
+  async function consumeEvents(url: string) {
+    for (let reconnect = 0; reconnect < 4; reconnect++) {
+      const response = await fetch(url, { headers: streamCursor.current ? { "last-event-id": String(streamCursor.current) } : {}, cache: "no-store" });
+      if (!response.ok || !response.body) throw new Error("STREAM_UNAVAILABLE");
+      const reader = response.body.getReader(); const decoder = new TextDecoder(); let pending = "";
+      while (true) {
+        const part = await reader.read();
+        if (part.done) break;
+        pending += decoder.decode(part.value, { stream: true });
+        let boundary;
+        while ((boundary = pending.indexOf("\n\n")) >= 0) {
+          const frame = pending.slice(0, boundary); pending = pending.slice(boundary + 2);
+          const lines = frame.split(/\r?\n/); const id = Number(lines.find((line) => line.startsWith("id: "))?.slice(4) ?? 0);
+          const kind = lines.find((line) => line.startsWith("event: "))?.slice(7);
+          const payloadLine = lines.find((line) => line.startsWith("data: "))?.slice(6);
+          if (!kind || !payloadLine || id <= streamCursor.current) continue;
+          streamCursor.current = id;
+          const payload = JSON.parse(payloadLine) as GenieEvent;
+          setEvents((old) => old.some((event) => event.sequence === payload.sequence) ? old : [...old, { ...payload, code: kind }]);
+          if (kind === "response_ready" && payload.text) setMessages((old) => [...old, { role: "assistant", content: payload.text ?? "" }]);
+        }
+      }
+      if (!pending) return;
+      await new Promise((resolve) => setTimeout(resolve, 250));
+    }
+    throw new Error("STREAM_INTERRUPTED");
+  }
+
+  async function sendMessage(event?: FormEvent<HTMLFormElement>, direct?: string) {
+    event?.preventDefault(); const content = (direct ?? text).trim();
+    if (!content || !conversation || sending) return;
+    setSending(true); setError(""); setNotice(""); setText(""); setEvents([]); streamCursor.current = 0;
+    setMessages((old) => [...old, { role: "user", content }]);
+    try {
+      const turn = await api<{ turn_id: string; events_url: string }>(`/api/genie/conversations/${conversation.id}/messages`, {
+        method: "POST", body: JSON.stringify({ text: content, request_id: crypto.randomUUID(), expected_revision: conversation.revision }),
+      });
+      try { await consumeEvents(turn.events_url); }
+      catch {
+        for (let attempt = 0; attempt < 6; attempt++) {
+          const status = await api<{ status: string; outcome: TurnOutcome }>(`/api/genie/conversations/${conversation.id}/turns/${turn.turn_id}`).catch(() => null);
+          if (status && status.status !== "running") break;
+          await new Promise((resolve) => setTimeout(resolve, 700));
+        }
+      }
+      const result = await api<{ status: string; outcome: TurnOutcome }>(`/api/genie/conversations/${conversation.id}/turns/${turn.turn_id}`);
+      if (result.status === "failed") setError(friendlyErrors[result.outcome.code] ?? "Genie couldn’t finish that request. Your existing cart is still available.");
+      await refresh(conversation.id);
+      if (result.outcome.recommendations?.length) setMessages((old) => {
+        const lastAssistant = old.findLastIndex((message) => message.role === "assistant");
+        return old.map((message, index) => index === lastAssistant
+          ? { ...message, picks: result.outcome.recommendations } : message);
+      });
+      if (result.outcome.code === "CLARIFICATION_REQUIRED" && result.outcome.question) setNotice(result.outcome.question);
+    } catch (problem) {
+      const failure = problem as { code?: string };
+      setError(friendlyErrors[failure.code ?? ""] ?? "We couldn’t send that. Your cart has not been assumed to change.");
+      if (conversation) await refresh(conversation.id).catch(() => undefined);
+    } finally { setSending(false); }
+  }
+
+  async function confirm(high = false) {
+    if (!conversation || !review || sending) return;
+    setSending(true); setError(""); setNotice("");
+    const route = `/api/genie/conversations/${conversation.id}/reviews/${review.review_id}/${high ? "confirm-high-value" : "confirm"}`;
+    try {
+      const result = await api<{ code: string; text: string; review?: Review; order?: Order }>(route, {
+        method: "POST", body: JSON.stringify({ cart_revision: review.preview.cart_revision, total_rupees: review.preview.grand_total_rupees }),
+      });
+      if (result.code === "HIGH_VALUE_CONSENT_REQUIRED" && result.review) {
+        setReview(result.review); setNotice("The total is over ₹2,000. Please review the amount and confirm once more.");
+      } else if (result.code === "ORDER_PLACED" && result.order) {
+        setOrder(result.order); setReview(null); setNotice("Your simulated order is placed.");
+      } else setNotice(result.text);
+      await refresh(conversation.id);
+    } catch (problem) {
+      const failure = problem as { code?: string };
+      setError(friendlyErrors[failure.code ?? ""] ?? "We couldn’t confirm this review. Check the cart and review it again.");
+      await refresh(conversation.id).catch(() => undefined);
+    } finally { setSending(false); }
+  }
+
+  async function setQuantity(dish: string, quantity: number) {
+    if (!conversation || !cart) return;
+    setError("");
+    try {
+      if (quantity < 1) {
+        await api(`/api/cart/items/${encodeURIComponent(dish)}`, { method: "DELETE" });
+        await refresh(conversation.id);
+        return;
+      }
+      await api(`/api/cart/items/${encodeURIComponent(dish)}`, { method: "PATCH", body: JSON.stringify({ quantity }) });
+      await refresh(conversation.id);
+    } catch (problem) { const failure = problem as { code?: string }; setError(friendlyErrors[failure.code ?? ""] ?? "That change wasn’t applied. The cart below shows its current contents."); await refresh(conversation.id); }
+  }
+
+  async function logout() {
+    await api("/api/auth/logout", { method: "POST", body: "{}" }).catch(() => undefined);
+    onLogout();
+  }
+
+  if (busy) return <main className="app-loading"><span className="brand-mark">g</span><p>Opening your table…</p></main>;
+  return <main className="genie-shell">
+    <header className="app-header">
+      <div className="app-brand"><span className="brand-mark">g</span><div><strong>Twiggy Genie</strong><small>Good food, your way</small></div></div>
+      <div className="header-actions"><button className="quiet-button" onClick={() => setHistoryOpen((open) => !open)} aria-expanded={historyOpen}>Conversations</button><button className="profile-chip" onClick={() => setProfileOpen((open) => !open)} aria-expanded={profileOpen}><span>{profile.name.slice(0,1).toUpperCase()}</span>{profile.name}<b>Profile</b></button></div>
+    </header>
+    {historyOpen && <ConversationHistory current={conversation?.id} onOpen={async (id) => { setBusy(true); setHistoryOpen(false); await refresh(id); setBusy(false); }} />}
+    {profileOpen && <ProfileEditor profile={profile} onClose={() => setProfileOpen(false)} onSave={async () => { const next = await api<Profile>("/api/profile"); onProfileUpdate(next); setProfileOpen(false); }} onLogout={logout} />}
+    <div className="workarea">
+      <section className="chat-column" aria-label="Conversation with Genie">
+        <div className="chat-heading"><p className="eyebrow">YOUR TABLE, YOUR CALL</p><h1>What sounds good?</h1><p>Tell me what you’re in the mood for, and I’ll find a meal that fits.</p></div>
+        <div className="profile-safety"><span>{profile.diet === "veg" ? "Vegetarian" : profile.diet === "nonveg" ? "No diet filter" : profile.diet === "jain" ? "Jain" : "Eggetarian"}</span>{profile.allergens.length > 0 && <> · avoids {profile.allergens.map((item) => item.replaceAll("_", " ")).join(", ")}</>}</div>
+        <div className="conversation" ref={scrollRef} aria-live="polite">
+          {messages.length === 0 && <div className="starter"><span className="genie-avatar">g</span><div className="starter-copy"><strong>Hi {profile.name.split(" ")[0]}, I’m Genie.</strong><p>What are you craving today?</p></div><div className="suggestions">{["Something spicy and veg", "A filling lunch under ₹300", "Show me a Jain-friendly meal"].map((suggestion) => <button key={suggestion} onClick={() => { void sendMessage(undefined, suggestion); }}>{suggestion}<span>↗</span></button>)}</div></div>}
+          {messages.map((message, index) => <div className={`message-row ${message.role}`} key={`${index}-${message.role}`}>
+            {message.role === "assistant" && <span className="genie-avatar small">g</span>}
+            <div className="message-content"><div className="bubble">{message.content}</div>{message.picks?.length ? <div className="pick-list">{message.picks.map((pick) => <div className="pick" key={pick.dish_id}><div><strong>{pick.dish_name}</strong><small>{pick.eta_minutes} min delivery</small></div><b>{money(pick.price_rupees)}</b></div>)}</div> : null}</div>
+          </div>)}
+          {sending && <div className="activity"><span className="activity-dot" />{events.at(-1)?.tool ? `${humanTool(events.at(-1)?.tool)}…` : "Finding a good fit…"}</div>}
+        </div>
+        {notice && <div className="notice" role="status">{notice}</div>}
+        {error && <div className="error-banner" role="alert"><span>{error}</span><button onClick={() => setError("")} aria-label="Dismiss">×</button></div>}
+        <div className="trace-wrap"><button className="trace-toggle" onClick={() => setTraceOpen((open) => !open)} aria-expanded={traceOpen}>{traceOpen ? "Hide" : "View"} Genie’s activity {events.length > 0 && <span>{events.filter((event) => event.code?.startsWith("tool_")).length} menu checks</span>}⌄</button>
+          {traceOpen && <div className="trace-list">{events.filter((event) => event.code?.startsWith("tool_") || event.code === "selective_route").map((event) => <div key={event.sequence}><span className="trace-dot" /><strong>{event.code === "selective_route" ? "Planning" : humanTool(event.tool)}</strong><small>{event.outcome ?? (event.duration_seconds ? `${event.duration_seconds.toFixed(1)} sec` : "Working")}</small></div>)}</div>}
+        </div>
+        <form id="message-form" className="composer" onSubmit={sendMessage}><textarea value={text} onChange={(event) => setText(event.target.value)} placeholder="Tell Genie what you’re craving…" rows={1} maxLength={1200} aria-label="Message Genie" disabled={sending} onKeyDown={(event) => { if (event.key === "Enter" && !event.shiftKey) { event.preventDefault(); event.currentTarget.form?.requestSubmit(); } }} /><button type="submit" disabled={sending || !text.trim()} aria-label="Send message">↑</button><small>Enter to send · Shift + Enter for a new line</small></form>
+      </section>
+      <aside className={`cart-panel ${cartOpen ? "mobile-open" : ""}`} aria-label="Your cart">
+        <div className="cart-heading"><div><p className="eyebrow">YOUR ORDER</p><h2>Cart <span>{cart?.items.length ?? 0}</span></h2></div><button className="mobile-close" onClick={() => setCartOpen(false)}>Close</button></div>
+        <CartContents cart={cart} onQuantity={setQuantity} />
+        {review && <ReviewPanel review={review} stale={review.status === "requires_fresh_preview" || cart?.revision !== review.preview.cart_revision} onConfirm={() => void confirm(review.status === "awaiting_high_value_consent")} onRefresh={async () => { if (!conversation) return; const next = await api<Review>(`/api/genie/conversations/${conversation.id}/review`, { method: "POST", body: "{}" }); setReview(next); }} busy={sending} />}
+        {order && <OrderPanel order={order} onRefresh={async () => { const updated = await api<Order>(`/api/orders/${order.order_id}`); setOrder(updated); }} onCancel={async () => { await api(`/api/orders/${order.order_id}/cancel`, { method: "POST", body: "{}" }); const updated = await api<Order>(`/api/orders/${order.order_id}`); setOrder(updated); }} />}
+        {!review && !order && cart?.items.length ? <p className="cart-hint">Ask Genie to prepare a review when you’re ready. Nothing is ordered until you confirm.</p> : null}
+        <p className="sim-note"><span>●</span> Simulated order · no restaurant is contacted</p>
+      </aside>
+    </div>
+    <button className={`mobile-cart-tab ${order ? "has-order" : ""}`} onClick={() => setCartOpen(true)} aria-label={order ? `Track order ${order.status}` : "Open cart"}><span>{order ? `Track order · ${order.status.replaceAll("_", " ")}` : `Cart · ${cart?.items.length ?? 0}`}</span><b>{order ? "View" : money(cart?.grand_total_rupees ?? 0)}</b></button>
+  </main>;
+}
+
+function CartContents({ cart, onQuantity }: { cart: Cart | null; onQuantity: (dish: string, quantity: number) => void }) {
+  if (!cart?.items.length) return <div className="empty-cart"><span>○</span><strong>Your cart’s waiting</strong><p>Ask Genie to find something for you.</p></div>;
+  return <><p className="restaurant-name">{cart.restaurant?.name}</p><div className="cart-items">{cart.items.map((item) => <div className="cart-item" key={item.dish_id}><div className="dish-symbol">✳</div><div className="dish-detail"><strong>{item.dish_name}</strong><small>{money(item.unit_price_rupees)} each</small></div><div className="qty"><button onClick={() => onQuantity(item.dish_id, item.quantity - 1)} disabled={item.quantity <= 1} aria-label={`Reduce ${item.dish_name}`}>−</button><span>{item.quantity}</span><button onClick={() => onQuantity(item.dish_id, item.quantity + 1)} aria-label={`Add ${item.dish_name}`}>+</button></div><b className="line-price">{money(item.line_total_rupees)}</b></div>)}</div><div className="cart-total"><span>Total</span><strong>{money(cart.grand_total_rupees)}</strong></div><div className="eta-row">Estimated delivery <b>{cart.estimated_delivery_minutes} min</b></div></>;
+}
+
+function ReviewPanel({ review, stale, onConfirm, onRefresh, busy }: { review: Review; stale: boolean; onConfirm: () => void; onRefresh: () => void; busy: boolean }) {
+  return <section className={`review-box ${stale ? "stale" : ""}`}><div className="review-title"><span className="review-check">{stale ? "!" : "✓"}</span><div><strong>{stale ? "Cart changed" : review.status === "awaiting_high_value_consent" ? "One more confirmation" : "Review your order"}</strong><small>{stale ? "This preview no longer matches." : "Please check the details below."}</small></div></div>
+    <div className="review-lines">{review.preview.items.map((item) => <div key={item.dish_id}><span>{item.quantity} × {item.dish_name}</span><b>{money(item.line_total_rupees)}</b></div>)}</div>
+    <div className="review-total"><span>Total</span><strong>{money(review.preview.grand_total_rupees)}</strong></div>
+    <p className="review-meta">About {review.preview.estimated_delivery_minutes} min · {review.preview.delivery_address.text}</p>
+    {stale ? <><p className="stale-copy">This review no longer authorizes an order. Check the current cart and prepare a new review when ready.</p><button className="confirm-button" onClick={onRefresh} disabled={busy}>Review current cart</button></> : <button className="confirm-button" onClick={onConfirm} disabled={busy}>{busy ? "Checking…" : review.status === "awaiting_high_value_consent" ? `Confirm ${money(review.preview.grand_total_rupees)} order` : "Confirm and place order"}</button>}
+    {review.preview.delivery_address.simulated && <small className="simulation-address">Delivery estimate uses a simulated city location.</small>}
+  </section>;
+}
+
+function OrderPanel({ order, onRefresh, onCancel }: { order: Order; onRefresh: () => void; onCancel: () => void }) {
+  const stages = ["PLACED", "ACCEPTED", "PREPARING", "OUT_FOR_DELIVERY", "DELIVERED"];
+  const current = stages.indexOf(order.status);
+  return <section className="order-box"><div className="order-top"><div><p className="eyebrow">YOUR ORDER</p><h3>{order.status === "DELIVERED" ? "Ready to enjoy" : "On its way"}</h3></div><span className="order-status">{order.status.replaceAll("_", " ")}</span></div><div className="timeline">{stages.map((stage, index) => <div className={`timeline-step ${index <= current ? "done" : ""} ${index === current ? "now" : ""}`} key={stage}><span /><small>{stage.replaceAll("_", " ")}</small></div>)}</div><div className="order-receipt">{order.items?.map((item) => <div key={item.dish_id}><span>{item.quantity} × {item.dish_name}</span><b>{money(item.line_total_rupees)}</b></div>)}<strong>Total <span>{money(order.total_rupees)}</span></strong></div><button className="refresh-order" onClick={onRefresh}>Refresh order status</button>{["PLACED", "ACCEPTED"].includes(order.status) && <button className="cancel-order" onClick={onCancel}>Cancel this order</button>}<small className="simulation-address">Delivery status is simulated.</small></section>;
+}
+
+function ProfileEditor({ profile, onClose, onSave, onLogout }: { profile: Profile; onClose: () => void; onSave: () => Promise<void>; onLogout: () => void }) {
+  const [error, setError] = useState(""); const [busy, setBusy] = useState(false);
+  async function save(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault(); const form = new FormData(event.currentTarget); setBusy(true); setError("");
+    try { await api("/api/profile", { method: "PATCH", body: JSON.stringify({ name: form.get("name"), city: form.get("city"), address: form.get("address") || null,
+      diet: form.get("diet"), allergens: form.getAll("allergens"), default_budget: Number(form.get("budget")) || null }) }); await onSave(); }
+    catch { setError("We couldn’t save those changes. Please check your details and try again."); setBusy(false); }
+  }
+  return <div className="profile-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}><section className="profile-dialog" role="dialog" aria-modal="true" aria-labelledby="profile-title"><div className="profile-dialog-head"><div><p className="eyebrow">YOUR DETAILS</p><h2 id="profile-title">Profile and food preferences</h2></div><button onClick={onClose} aria-label="Close profile">×</button></div><form onSubmit={save} className="profile-form"><label>Name<input name="name" required defaultValue={profile.name} /></label><label>City<input name="city" required defaultValue={profile.city} /></label><label>Delivery address<input name="address" defaultValue={profile.address ?? ""} /></label><div className="form-row"><label>Diet<select name="diet" defaultValue={profile.diet}><option value="veg">Vegetarian</option><option value="jain">Jain</option><option value="eggetarian">Eggetarian</option><option value="nonveg">Non-vegetarian</option></select></label><label>Usual spend ₹<input name="budget" type="number" min="0" defaultValue={profile.default_budget ?? ""} /></label></div><fieldset><legend>Avoid ingredients</legend>{["peanut", "tree_nut", "dairy", "egg", "gluten", "soy", "shellfish"].map((item) => <label className="check" key={item}><input type="checkbox" name="allergens" value={item} defaultChecked={profile.allergens.includes(item)} />{item.replace("_", " ")}</label>)}</fieldset><small className="profile-note">Ingredient details come from the listed catalogue. Cross-contamination information isn’t available.</small>{error && <p role="alert" className="form-error">{error}</p>}<button className="primary-button" disabled={busy}>{busy ? "Saving…" : "Save preferences"}</button><button type="button" className="sign-out-button" onClick={onLogout}>Sign out</button></form></section></div>;
+}
+
+function ConversationHistory({ current, onOpen }: { current?: string; onOpen: (id: string) => void }) {
+  const [items, setItems] = useState<Conversation[]>([]);
+  useEffect(() => { void api<{ items: Conversation[] }>("/api/genie/conversations").then((data) => setItems(data.items)).catch(() => undefined); }, []);
+  return <div className="history-popover"><strong>Your conversations</strong>{items.map((item) => <button className={item.id === current ? "selected" : ""} key={item.id} onClick={() => onOpen(item.id)}>{item.title || "A meal with Genie"}<small>{item.last_order ? `Order ${item.last_order.order_id.slice(0, 8)}` : "Open conversation"}</small></button>)}</div>;
+}
+
+function humanTool(tool?: string) {
+  const names: Record<string, string> = { search_restaurants: "Finding meals", get_menu: "Checking a menu", add_to_cart: "Updating your cart", view_cart: "Checking your cart", preview_order: "Preparing your review", place_order: "Confirming your order", track_order: "Checking your order", cancel_order: "Updating your order" };
+  return names[tool ?? ""] ?? "Checking details";
+}

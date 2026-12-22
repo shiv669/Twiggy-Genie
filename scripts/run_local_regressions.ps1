@@ -11,6 +11,7 @@ $generator.GetBytes($randomBytes)
 $generator.Dispose()
 $password = ([BitConverter]::ToString($randomBytes)).Replace('-', '')
 $apiProcess = $null
+$webProcess = $null
 $env:PGHOST = '127.0.0.1'
 $env:PGPORT = [string]$DbPort
 $env:PGUSER = 'twiggy'
@@ -121,10 +122,24 @@ try {
             Write-Output 'RUN npm run build'
             npm run build
             if ($LASTEXITCODE -ne 0) { throw 'Frontend production build failed' }
+            $webPortUsed = Get-NetTCPConnection -LocalPort 3000 -State Listen -ErrorAction SilentlyContinue
+            if ($webPortUsed) { throw 'Port 3000 is in use; stop the existing local web process first' }
+            $node = (Get-Command node.exe -ErrorAction Stop).Source
+            $webProcess = Start-Process -FilePath $node -WorkingDirectory (Join-Path $repo 'web') -ArgumentList @('node_modules/next/dist/bin/next','start','--hostname','127.0.0.1','--port','3000') -PassThru -WindowStyle Hidden -RedirectStandardError (Join-Path $repo 'results/genie-web-server-error.log') -RedirectStandardOutput (Join-Path $repo 'results/genie-web-server-output.log')
+            $webReady = $false
+            for ($attempt = 0; $attempt -lt 30; $attempt++) {
+                try { $reply = Invoke-WebRequest -Uri 'http://127.0.0.1:3000' -TimeoutSec 2 -UseBasicParsing; if ($reply.StatusCode -eq 200) { $webReady = $true; break } }
+                catch { Start-Sleep -Seconds 1 }
+            }
+            if (-not $webReady) { throw 'Next.js did not become ready within 30 seconds' }
             Write-Output 'RUN npm run test:e2e'
             npm run test:e2e
             if ($LASTEXITCODE -ne 0) { throw 'Browser acceptance failed' }
-        } finally { Remove-Item Env:GENIE_BACKEND_URL -ErrorAction SilentlyContinue; Pop-Location }
+        } finally {
+            if ($webProcess -and -not $webProcess.HasExited) { Stop-Process -Id $webProcess.Id -Force -ErrorAction SilentlyContinue }
+            Remove-Item Env:GENIE_BACKEND_URL -ErrorAction SilentlyContinue
+            Pop-Location
+        }
     }
 } finally {
     $ownedApiProcesses = Get-CimInstance Win32_Process | Where-Object { $_.CommandLine -like "*uvicorn server:app*--port $ApiPort*" }

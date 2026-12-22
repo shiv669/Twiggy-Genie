@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import type { Profile } from "@/lib/contracts";
+import { GenieApp } from "./genie";
 
 export default function Home() {
   const [profile, setProfile] = useState<Profile | null>(null);
@@ -12,13 +13,13 @@ export default function Home() {
       if (reply.ok) setProfile(await reply.json());
     }).finally(() => setBusy(false));
   }, []);
+  if (profile) return <GenieApp profile={profile} onLogout={() => setProfile(null)} onProfileUpdate={setProfile} />;
   return <main className="shell">
     <header className="topbar"><Link className="brand" href="/" aria-label="Twiggy Genie home"><span className="brand-mark">g</span><span>Twiggy <b>Genie</b></span></Link><span className="top-note">Good food, your way</span></header>
     <section className="welcome"><p className="eyebrow">A little help with the “what should I eat?”</p>
       <h1>Food that fits<br /><em>your mood.</em></h1>
       <p className="welcome-copy">Tell Genie what sounds good. It’ll find a meal around your preferences, then let you review everything before ordering.</p>
-      {busy ? <div className="loading" aria-label="Checking your session" /> : profile ?
-        <div className="signed-in"><span className="avatar">{profile.name.slice(0, 1).toUpperCase()}</span><div><strong>Welcome, {profile.name}</strong><p>{profile.city} · {profile.diet === "veg" ? "Vegetarian" : profile.diet}</p></div></div> :
+      {busy ? <div className="loading" aria-label="Checking your session" /> : profile ? null :
         <AuthForm onAuthenticated={(next) => setProfile(next)} />}
       <p className="quiet-note">Orders are simulated. Ingredients follow the catalogue’s listed information.</p>
     </section>
