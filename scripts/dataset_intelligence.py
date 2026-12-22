@@ -55,6 +55,21 @@ def corr(left, right):
     return round(numerator / math.sqrt(dx * dy), 5) if dx and dy else None
 
 
+def choose_log(n, k):
+    return math.lgamma(n + 1) - math.lgamma(k + 1) - math.lgamma(n - k + 1)
+
+
+def hypergeometric_upper(population, left_count, right_count, observed):
+    upper = min(left_count, right_count)
+    logs = [choose_log(left_count, hit) + choose_log(population - left_count, right_count - hit) -
+            choose_log(population, right_count)
+            for hit in range(observed, upper + 1)]
+    if not logs:
+        return 1.0
+    peak = max(logs)
+    return min(1.0, math.exp(peak) * sum(math.exp(value - peak) for value in logs))
+
+
 def main():
     restaurant_bytes, restaurants, restaurant_csv = read_rows("restaurants")
     dish_bytes, dishes, dish_csv = read_rows("dishes")
@@ -136,6 +151,34 @@ def main():
 
     allergens = collections.Counter(a for d in dishes for a in d["allergens"])
     missing_allergens = sum(not d["allergens"] for d in dishes)
+    allergen_pairs = []
+    labels = sorted(allergens)
+    tests = []
+    for left, right in itertools.combinations(labels, 2):
+        left_count, right_count = allergens[left], allergens[right]
+        observed = sum(left in dish["allergens"] and right in dish["allergens"] for dish in dishes)
+        expected = left_count * right_count / len(dishes)
+        tests.append({"left": left, "right": right, "left_count": left_count,
+                      "right_count": right_count, "joint_count": observed,
+                      "lift": observed / expected if expected else 0.0,
+                      "fisher_upper_tail_p": hypergeometric_upper(len(dishes), left_count, right_count, observed)})
+    order = sorted(range(len(tests)), key=lambda index: tests[index]["fisher_upper_tail_p"])
+    adjusted, running = [1.0] * len(tests), 0.0
+    for rank, index in enumerate(order):
+        running = max(running, min(1.0, (len(tests) - rank) * tests[index]["fisher_upper_tail_p"]))
+        adjusted[index] = running
+    for index, result in enumerate(tests):
+        result["holm_adjusted_p"] = adjusted[index]
+        allergen_pairs.append(result)
+    by_restaurant = collections.defaultdict(list)
+    for dish in dishes:
+        by_restaurant[dish["restaurant_id"]].append(dish)
+    matched_restaurants = [restaurant for restaurant in restaurants if restaurant["id"] in by_restaurant]
+    restaurant_ratings = [restaurant["rating"] for restaurant in matched_restaurants]
+    mean_menu_ratings = [sum(dish["rating"] for dish in by_restaurant[restaurant["id"]]) /
+                         len(by_restaurant[restaurant["id"]]) for restaurant in matched_restaurants]
+    median_prices = [sorted(dish["price"] for dish in by_restaurant[restaurant["id"]])[
+                     len(by_restaurant[restaurant["id"]]) // 2] for restaurant in matched_restaurants]
     price = [d["price"] for d in dishes]
     rating = [d["rating"] for d in dishes]
     eta = []
@@ -194,7 +237,10 @@ def main():
             "empty_allergen_lists": missing_allergens, "allergen_labels": dict(sorted(allergens.items())),
             "dish_rating_price_pearson": corr(rating, price),
             "dish_rating_eta_pearson": corr(rating, eta),
+            "restaurant_rating_vs_mean_dish_rating_pearson": corr(restaurant_ratings, mean_menu_ratings),
+            "restaurant_rating_vs_median_dish_price_pearson": corr(restaurant_ratings, median_prices),
         },
+        "allergen_label_cooccurrence": sorted(allergen_pairs, key=lambda row: (-row["lift"], row["left"], row["right"])),
         "injection_taxonomy": {"description_count": len(suspicious),
                                "category_counts": dict(sorted(collections.Counter(c for row in suspicious for c in row["categories"]).items())),
                                "records": suspicious},
