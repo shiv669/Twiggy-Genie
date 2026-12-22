@@ -16,6 +16,7 @@ from api import search
 from commerce import (CommerceError, authenticate, cancel_order as cancel_order_domain, confirm_high_value,
                       get_profile, mutate_cart, place_order as commerce_place_order,
                       preview_order as commerce_preview_order, track_order as commerce_track_order,
+                      track_order_by_operation as commerce_track_operation,
                       view_cart as commerce_view_cart)
 from db import rows
 from domain import canonical_allergens
@@ -214,9 +215,16 @@ def place_order(ctx: Context, confirmation_id: Annotated[str | None, Field(min_l
 
 
 @mcp.tool(annotations=Write)
-def track_order(ctx: Context, order_id: Annotated[str, Field(min_length=1, max_length=64)]) -> Outcome:
-    """Read an owned simulated order and persist any time-based status progression. No cart mutation occurs."""
-    return execute(ctx, 'track_order', lambda uid: commerce_track_order(uid, order_id), mutation=True)
+def track_order(ctx: Context, order_id: Annotated[str | None, Field(min_length=1, max_length=64)] = None,
+                operation_id: Annotated[str | None, Field(min_length=36, max_length=36)] = None) -> Outcome:
+    """Read an owned simulated order by its order ID, or reconcile an authorized checkout by operation ID after a lost response. Pass exactly one identifier. An unplaced operation returns NOT_PLACED; no order is created."""
+    def operation(uid):
+        if (order_id is None) == (operation_id is None):
+            raise CommerceError('INVALID_INPUT', 400)
+        if operation_id is not None:
+            return commerce_track_operation(uid, operation_id)
+        return commerce_track_order(uid, order_id)
+    return execute(ctx, 'track_order', operation, mutation=True)
 
 
 @mcp.tool(annotations=Destructive)

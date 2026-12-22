@@ -20,7 +20,7 @@ All routes below require `Authorization: Bearer <user-token>` from normal sign i
 | POST | `/api/genie/conversations/{id}/reviews/{review_id}/confirm` | Separate user decision; body `{ "cart_revision": 3, "total_rupees": 420 }`. |
 | POST | `/api/genie/conversations/{id}/reviews/{review_id}/confirm-high-value` | Additional decision above Rs 2,000, with the same exact body. |
 
-The application review ID is public to its authenticated owner. The commerce confirmation token is held only in process memory. After restart, a pending review reports `requires_fresh_preview` and cannot be placed; call `POST .../review` again. A placed receipt remains durable. Repeating an approval for an already placed review returns the same order ID and creates no second order.
+The application review ID is public to its authenticated owner. The commerce confirmation token is held only in process memory. Each preview also returns a durable, user-scoped operation reference derived from the PostgreSQL preview row. The required `track_order` tool accepts either the traditional `order_id` or this optional `operation_id`. It returns `NOT_PLACED` if no order is linked; it never creates an order. If MCP placement committed but the Genie process died before writing its conversation receipt, a retry checks that reference through MCP, records the original order and returns its actual receipt. After a normal restart with no placed order, a pending review reports `requires_fresh_preview` and cannot be placed; call `POST .../review` again. Repeating an approval for an already placed review returns the same order ID and creates no second order.
 
 ## Stream events
 

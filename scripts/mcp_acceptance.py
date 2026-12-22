@@ -73,6 +73,8 @@ async def main():
             preview = await call(client, 'preview_order')
             require(preview['ok'], 'preview')
             confirmation = preview['data']['confirmation_id']
+            operation_id = preview['data']['operation_id']
+            require(uuid.UUID(operation_id).version == 4, 'durable preview operation reference')
             async with Client(BASE + '/mcp', mode='2026-07-28', auth=Bearer(b)) as other:
                 require((await call(other, 'view_cart'))['data']['items'] == [], 'user isolation cart')
                 require((await call(other, 'place_order', {'confirmation_id': confirmation}))['code'] ==
@@ -83,6 +85,8 @@ async def main():
             require((await call(client, 'place_order', {'confirmation_id': confirmation}))['code'] ==
                     'CONFIRMATION_CONSUMED', 'single use')
             require((await call(client, 'track_order', {'order_id': order_id}))['ok'], 'tracking')
+            recovered = await call(client, 'track_order', {'operation_id': operation_id})
+            require(recovered['ok'] and recovered['data']['order_id'] == order_id, 'operation receipt reconciliation')
             async with Client(BASE + '/mcp', mode='2026-07-28', auth=Bearer(b)) as other:
                 require(not (await call(other, 'track_order', {'order_id': order_id}))['ok'], 'other tracking')
                 require(not (await call(other, 'cancel_order', {'order_id': order_id}))['ok'], 'other cancellation')

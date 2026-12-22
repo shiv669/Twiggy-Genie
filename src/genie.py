@@ -310,6 +310,19 @@ async def approve_review(user_id, token, conversation_id, review_id, revision, t
                 raise CommerceError("REVIEWED_SNAPSHOT_MISMATCH", 409)
             secret = review_secrets.get(review_id)
             if not secret or secret["user_id"] != user_id or secret["conversation_id"] != conversation_id or time.monotonic() > secret["expires_at"]:
+                operation_id = review.get("operation_id")
+                if operation_id:
+                    async with Client(MCP_URL, mode="2026-07-28", auth=Bearer(token), read_timeout_seconds=45) as client:
+                        observed = await client.call_tool("track_order", {"operation_id": operation_id})
+                    receipt = unwrap(observed.structured_content or {})
+                    if receipt and receipt.get("status") != "NOT_PLACED" and receipt.get("order_id"):
+                        saved = {"review_id": review_id, "order_id": receipt["order_id"],
+                                 "total_rupees": receipt["total_rupees"]}
+                        conn.execute("UPDATE genie_conversations SET pending_review=NULL,last_order=%s,"
+                                     "revision=revision+1,updated_at=now() WHERE id=%s", (Jsonb(saved), conversation_id))
+                        review_secrets.pop(review_id, None)
+                        return {"code": "ORDER_PLACED", "order": receipt,
+                                "reconciled": True, "text": "Your confirmed order was placed and recovered from its receipt."}
                 conn.execute("UPDATE genie_conversations SET pending_review=NULL,revision=revision+1 WHERE id=%s", (conversation_id,))
                 conn.commit()
                 raise CommerceError("REVIEW_EXPIRED", 409)
@@ -333,6 +346,8 @@ async def approve_review(user_id, token, conversation_id, review_id, revision, t
                 else:
                     outcome = await session.confirm_preview(revision, total)
             code = outcome.get("code", "UNKNOWN")
+            if code == "ORDER_PLACED" and os.getenv("GENIE_TEST_MODE") == "1" and os.getenv("GENIE_TEST_CRASH_AFTER_MCP_PLACEMENT") == "1":
+                os._exit(78)
             if code == "HIGH_VALUE_CONSENT_REQUIRED":
                 secret["normal_approved"] = True
                 review["status"] = "awaiting_high_value_consent"

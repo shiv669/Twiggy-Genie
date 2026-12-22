@@ -21,3 +21,7 @@ coverage/
 tools/
 aws/*.secrets.clixml
 aws/*.private.json
+.next
+*.tsbuildinfo
+web/test-results/
+web/playwright-report/

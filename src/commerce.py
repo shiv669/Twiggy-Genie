@@ -376,6 +376,7 @@ def preview_order(user_id, clock=utc_now):
                      (preview_id,cart['id'],user_id,cart['revision'],profile['revision'],
                       canonical_hash(snapshot),token_hash(confirmation),expires,Jsonb(snapshot)))
         return {'confirmation_id':confirmation,'expires_at':expires.isoformat(),
+                'operation_id':str(preview_id),
                 'high_value_confirmation_required':snapshot['grand_total_rupees']>2000,
                 'preview':snapshot}
 
@@ -519,6 +520,19 @@ def track_order(user_id, order_id, clock=utc_now):
                 'delivery_address':order['delivery_address'],'items':order['snapshot']['items'],
                 'history':[{'status':entry['status'].upper(),'at':entry['changed_at'].isoformat()} for entry in history],
                 'simulation':True}
+
+
+def track_order_by_operation(user_id, operation_id, clock=utc_now):
+    try:
+        reference = uuid.UUID(str(operation_id))
+    except (ValueError, TypeError, AttributeError):
+        raise CommerceError('INVALID_OPERATION_REFERENCE', 400)
+    with connect() as conn:
+        row = conn.execute('SELECT id FROM orders WHERE preview_id=%s AND user_id=%s',
+                           (reference, user_id)).fetchone()
+    if not row:
+        return {'status':'NOT_PLACED','operation_id':str(reference),'simulation':True}
+    return track_order(user_id, row['id'], clock)
 
 
 def cancel_order(user_id, order_id, clock=utc_now):

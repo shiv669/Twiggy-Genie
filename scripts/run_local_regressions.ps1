@@ -1,4 +1,4 @@
-param([int]$ApiPort = 3001, [int]$DbPort = 55432, [switch]$GenieAcceptance, [switch]$GenieOnly, [switch]$GenieRestart, [switch]$GenieFault)
+param([int]$ApiPort = 3001, [int]$DbPort = 55432, [switch]$GenieAcceptance, [switch]$GenieOnly, [switch]$GenieRestart, [switch]$GenieFault, [switch]$GenieReceiptFault, [switch]$WebAcceptance)
 
 $ErrorActionPreference = 'Stop'
 $repo = Split-Path -Parent $PSScriptRoot
@@ -21,6 +21,7 @@ $env:GENIE_MCP_URL = "http://127.0.0.1:$ApiPort/mcp"
 $env:TWIGGY_ALLOW_FIXTURE_MUTATIONS = '1'
 if ($GenieAcceptance) { $env:GENIE_LOCAL_DEBUG = '1' }
 if ($GenieFault) { $env:GENIE_MODEL = 'nvidia/twiggy-unavailable-model-probe' }
+if ($GenieReceiptFault) { $env:GENIE_TEST_MODE = '1'; $env:GENIE_TEST_CRASH_AFTER_MCP_PLACEMENT = '1' }
 Remove-Item Env:DATABASE_URL -ErrorAction SilentlyContinue
 Remove-Item Env:TWIGGY_ENV -ErrorAction SilentlyContinue
 Push-Location $repo
@@ -56,7 +57,7 @@ try {
         @('scripts/mcp_acceptance.py',"http://127.0.0.1:$ApiPort"),
         @('scripts/mcp_security.py',"http://127.0.0.1:$ApiPort")
     )
-    if ($GenieOnly -and -not ($GenieAcceptance -or $GenieFault)) { throw '-GenieOnly requires -GenieAcceptance or -GenieFault' }
+    if ($GenieOnly -and -not ($GenieAcceptance -or $GenieFault -or $GenieReceiptFault -or $WebAcceptance)) { throw '-GenieOnly requires an acceptance mode' }
     if ($GenieOnly) { $commands = @() }
     foreach ($arguments in $commands) {
         Write-Output ('RUN ' + ($arguments -join ' '))
@@ -93,10 +94,50 @@ try {
         & $python scripts/genie_provider_fault.py
         if ($LASTEXITCODE -ne 0) { throw 'Genie provider fault acceptance failed' }
     }
+    if ($GenieReceiptFault) {
+        Write-Output 'RUN scripts/genie_receipt_acceptance.py prepare'
+        & $python scripts/genie_receipt_acceptance.py prepare "http://127.0.0.1:$ApiPort"
+        if ($LASTEXITCODE -ne 0) { throw 'Receipt fault setup failed' }
+        Write-Output 'RUN scripts/genie_receipt_acceptance.py crash'
+        & $python scripts/genie_receipt_acceptance.py crash "http://127.0.0.1:$ApiPort"
+        if ($LASTEXITCODE -ne 0) { throw 'Expected application crash was not observed' }
+        Remove-Item Env:GENIE_TEST_CRASH_AFTER_MCP_PLACEMENT -ErrorAction SilentlyContinue
+        if ($apiProcess) { Stop-Process -Id $apiProcess.Id -ErrorAction SilentlyContinue }
+        $apiProcess = Start-Process -FilePath $python -WorkingDirectory $repo -ArgumentList @('-m','uvicorn','server:app','--app-dir','src','--host','127.0.0.1','--port',[string]$ApiPort,'--no-access-log') -PassThru -WindowStyle Hidden -RedirectStandardError (Join-Path $repo 'results/genie-server-receipt-restart-error.log') -RedirectStandardOutput (Join-Path $repo 'results/genie-server-receipt-restart-output.log')
+        $restartReady = $false
+        for ($attempt = 0; $attempt -lt 30; $attempt++) {
+            try { $reply = Invoke-WebRequest -Uri "http://127.0.0.1:$ApiPort/ready" -TimeoutSec 2 -UseBasicParsing; if ($reply.StatusCode -eq 200) { $restartReady = $true; break } }
+            catch { Start-Sleep -Seconds 1 }
+        }
+        if (-not $restartReady) { throw 'Receipt recovery API did not become ready' }
+        Write-Output 'RUN scripts/genie_receipt_acceptance.py reconcile'
+        & $python scripts/genie_receipt_acceptance.py reconcile "http://127.0.0.1:$ApiPort"
+        if ($LASTEXITCODE -ne 0) { throw 'Receipt reconciliation failed' }
+    }
+    if ($WebAcceptance) {
+        Push-Location (Join-Path $repo 'web')
+        try {
+            $env:GENIE_BACKEND_URL = "http://127.0.0.1:$ApiPort"
+            Write-Output 'RUN npm run build'
+            npm run build
+            if ($LASTEXITCODE -ne 0) { throw 'Frontend production build failed' }
+            Write-Output 'RUN npm run test:e2e'
+            npm run test:e2e
+            if ($LASTEXITCODE -ne 0) { throw 'Browser acceptance failed' }
+        } finally { Remove-Item Env:GENIE_BACKEND_URL -ErrorAction SilentlyContinue; Pop-Location }
+    }
 } finally {
-    if ($apiProcess) { Stop-Process -Id $apiProcess.Id -ErrorAction SilentlyContinue }
-    docker rm -f $dbName *> $null
+    $ownedApiProcesses = Get-CimInstance Win32_Process | Where-Object { $_.CommandLine -like "*uvicorn server:app*--port $ApiPort*" }
+    foreach ($process in $ownedApiProcesses) { Stop-Process -Id $process.ProcessId -Force -ErrorAction SilentlyContinue }
+    if ($apiProcess -and -not $apiProcess.HasExited) { Stop-Process -Id $apiProcess.Id -Force -ErrorAction SilentlyContinue }
+    $ownedNextProcesses = Get-CimInstance Win32_Process | Where-Object { $_.Name -eq 'node.exe' -and $_.CommandLine -like "*$repo*web*next start*--port 3000*" }
+    foreach ($process in $ownedNextProcesses) { Stop-Process -Id $process.ProcessId -Force -ErrorAction SilentlyContinue }
+    $ownedTestDatabase = docker ps -a --filter "name=^/$dbName$" --format '{{.Names}}'
+    if ($ownedTestDatabase -eq $dbName) { try { docker rm -f $dbName *> $null } catch { } }
     Remove-Item -LiteralPath (Join-Path $repo 'results/genie-restart-state.json') -ErrorAction SilentlyContinue
+    Remove-Item -LiteralPath (Join-Path $repo 'results/genie-receipt-state.json') -ErrorAction SilentlyContinue
+    Remove-Item Env:GENIE_TEST_CRASH_AFTER_MCP_PLACEMENT -ErrorAction SilentlyContinue
+    Remove-Item Env:GENIE_TEST_MODE -ErrorAction SilentlyContinue
     Pop-Location
     Remove-Item Env:PGPASSWORD -ErrorAction SilentlyContinue
     Remove-Item Env:GENIE_MODEL -ErrorAction SilentlyContinue
