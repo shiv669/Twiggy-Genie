@@ -8,6 +8,7 @@ from typing import Annotated
 from fastapi import Depends, FastAPI, Header, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
+from fastapi.middleware.cors import CORSMiddleware
 import psycopg
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -18,6 +19,7 @@ from commerce import (CommerceError, authenticate, cancel_order, confirm_high_va
 from db import rows
 from mcp_server import BearerMCP, mcp
 from mcp.server.transport_security import TransportSecuritySettings
+from genie import router as genie_router
 
 
 hosts = [entry.strip() for entry in os.getenv('MCP_ALLOWED_HOSTS', '').split(',') if entry.strip()]
@@ -39,6 +41,11 @@ app = FastAPI(title='Twiggy Commerce API', version='0.3.0', lifespan=lifespan,
               docs_url=None if production else '/docs',
               redoc_url=None if production else '/redoc',
               openapi_url=None if production else '/openapi.json')
+genie_origins = [entry.strip() for entry in os.getenv('GENIE_ALLOWED_ORIGINS', '').split(',') if entry.strip()]
+if genie_origins:
+    app.add_middleware(CORSMiddleware, allow_origins=genie_origins, allow_credentials=False,
+                       allow_methods=['GET', 'POST', 'PATCH', 'DELETE', 'OPTIONS'],
+                       allow_headers=['Authorization', 'Content-Type', 'Last-Event-ID'])
 attempts = defaultdict(deque)
 attempt_lock = threading.Lock()
 
@@ -302,4 +309,5 @@ def cancel_route(order_id: str, auth: Auth):
     return cancel_order(auth[0],order_id)
 
 
+app.include_router(genie_router)
 app.mount('/', BearerMCP(mcp_http))

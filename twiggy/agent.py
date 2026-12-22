@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import itertools
 import json
+import os
 import time
 import uuid
 from dataclasses import asdict, dataclass, field
@@ -135,9 +136,12 @@ class Trace:
         self.truncations = 0
         self.started = time.perf_counter()
         self.failures = []
+        self.sink = None
 
     def event(self, kind, **fields):
         self.events.append({"sequence": len(self.events) + 1, "kind": kind, **fields})
+        if self.sink:
+            self.sink(kind, fields)
 
     def inference(self, result):
         self.model_requests += 1
@@ -165,8 +169,12 @@ class MCPTools:
         self.client, self.trace, self.ledger = client, trace, ledger
         self.confirmation = None
         self.high_confirmation = None
+        self.max_calls = None
 
     async def call(self, name, arguments=None, _retried=False):
+        if self.max_calls is not None and len(self.trace.calls) >= self.max_calls:
+            self.trace.event("tool_budget_exhausted", tool=name)
+            return {"ok": False, "code": "TOOL_BUDGET_EXHAUSTED", "next_action": "report_actual_state"}
         args = dict(arguments or {})
         before = self.ledger.cart_revision
         authorized_by_event = False
@@ -185,6 +193,7 @@ class MCPTools:
                 args.update(action="acknowledge_high_value",
                             acknowledged_total_rupees=self.ledger.pending_preview["preview"]["grand_total_rupees"])
         start = time.perf_counter()
+        self.trace.event("tool_started", tool=name)
         try:
             result = await self.client.call_tool(name, args)
             data = result.structured_content
@@ -230,6 +239,9 @@ class MCPTools:
                 "duration_seconds": round(time.perf_counter() - start, 3),
                 "revision_before": before,
                 "revision_after": self.ledger.cart_revision})
+            self.trace.event("tool_completed", tool=name, outcome=data.get("code"),
+                             ok=data.get("ok"), duration_seconds=round(time.perf_counter() - start, 3),
+                             revision=self.ledger.cart_revision)
             return exposed
         except Exception as exc:
             self.trace.failures.append({"type": "tool", "tool": name, "category": type(exc).__name__})
@@ -457,12 +469,16 @@ def compact_tool_result(name, result, limit=8):
 
 def model_json(inference, model, trace, prompt, **opts):
     trace.model_requests += 1
+    trace.event("model_started", request_number=trace.model_requests)
     trace.model_inputs.append({"message_bytes": len(json.dumps(prompt, ensure_ascii=False).encode("utf-8")),
                                "tool_schema_bytes": len(json.dumps(opts.get("tools", []), ensure_ascii=False).encode("utf-8"))})
     started = time.perf_counter()
     try:
-        answer = inference.complete(model, prompt, max_tokens=450, temperature=0,
-                                    reasoning_budget=64, **opts)
+        answer = inference.complete(model, prompt,
+                                    max_tokens=min(1200, max(100, int(os.getenv("GENIE_MAX_TOKENS", "450")))),
+                                    temperature=float(os.getenv("GENIE_TEMPERATURE", "0")),
+                                    reasoning_budget=min(512, max(0, int(os.getenv("GENIE_REASONING_BUDGET", "64")))),
+                                    **opts)
     except InferenceFailure as exc:
         trace.model_latencies.append(round(time.perf_counter() - started, 3))
         trace.failures.append({"type": "provider", "status": exc.status, "category": exc.category})
