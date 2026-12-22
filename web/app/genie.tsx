@@ -49,28 +49,14 @@ export function GenieApp({ profile, onLogout, onProfileUpdate }: { profile: Prof
     setConversation(record); setCart(state.cart); setReview(reviewState.pending_review);
     setMessages((record.messages ?? []).map((message) => ({ role: message.role, content: message.content })));
     if (record.last_order?.order_id) {
-      const latest = await api<Order>(`/api/orders/${record.last_order.order_id}`).catch(() => null);
+      const latest = await api<Order>(`/api/genie/orders/${record.last_order.order_id}`).catch(() => null);
       if (latest) setOrder(latest);
     }
   }, []);
 
-  useEffect(() => {
-    let live = true;
-    (async () => {
-      try {
-        const list = await api<{ items: Conversation[] }>("/api/genie/conversations");
-        let chosen = list.items[0];
-        if (!chosen) chosen = await api<Conversation>("/api/genie/conversations", { method: "POST", body: "{}" });
-        if (live) await refresh(chosen.id);
-      } catch { if (live) setError("We couldn’t open your conversation. Please refresh to reconnect."); }
-      finally { if (live) setBusy(false); }
-    })();
-    return () => { live = false; };
-  }, [refresh]);
-
   useEffect(() => { scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight, behavior: "smooth" }); }, [messages, sending]);
 
-  async function consumeEvents(url: string) {
+  const consumeEvents = useCallback(async (url: string) => {
     for (let reconnect = 0; reconnect < 4; reconnect++) {
       const response = await fetch(url, { headers: streamCursor.current ? { "last-event-id": String(streamCursor.current) } : {}, cache: "no-store" });
       if (!response.ok || !response.body) throw new Error("STREAM_UNAVAILABLE");
@@ -96,7 +82,47 @@ export function GenieApp({ profile, onLogout, onProfileUpdate }: { profile: Prof
       await new Promise((resolve) => setTimeout(resolve, 250));
     }
     throw new Error("STREAM_INTERRUPTED");
-  }
+  }, []);
+
+  const completeTurn = useCallback(async (conversationId: string, turnId: string, eventsUrl: string) => {
+    try { await consumeEvents(eventsUrl); } catch { /* Read the durable turn record below. */ }
+    let result: { status: string; outcome: TurnOutcome } | null = null;
+    for (let attempt = 0; attempt < 45; attempt++) {
+      result = await api<{ status: string; outcome: TurnOutcome }>(`/api/genie/conversations/${conversationId}/turns/${turnId}`).catch(() => null);
+      if (result && result.status !== "running") break;
+      await new Promise((resolve) => setTimeout(resolve, 700));
+    }
+    if (!result || result.status === "running") throw new Error("TURN_OUTCOME_PENDING");
+    if (result.status === "failed") setError(friendlyErrors[result.outcome.code] ?? "Genie couldn’t finish that request. Your existing cart is still available.");
+    await refresh(conversationId);
+    if (result.outcome.recommendations?.length) setMessages((old) => {
+      const lastAssistant = old.findLastIndex((message) => message.role === "assistant");
+      return old.map((message, index) => index === lastAssistant ? { ...message, picks: result?.outcome.recommendations } : message);
+    });
+    if (result.outcome.code === "CLARIFICATION_REQUIRED" && result.outcome.question) setNotice(result.outcome.question);
+  }, [consumeEvents, refresh]);
+
+  useEffect(() => {
+    let live = true;
+    (async () => {
+      try {
+        const list = await api<{ items: Conversation[] }>("/api/genie/conversations");
+        let chosen = list.items[0];
+        if (!chosen) chosen = await api<Conversation>("/api/genie/conversations", { method: "POST", body: "{}" });
+        if (live) {
+          await refresh(chosen.id);
+          if (chosen.active_turn_id) {
+            setSending(true); setEvents([]); streamCursor.current = 0;
+            try { await completeTurn(chosen.id, chosen.active_turn_id, `/api/genie/conversations/${chosen.id}/turns/${chosen.active_turn_id}/events`); }
+            catch { setError("Genie is still finishing the last request. Refresh this conversation to check its latest state."); }
+            finally { setSending(false); }
+          }
+        }
+      } catch { if (live) setError("We couldn’t open your conversation. Please refresh to reconnect."); }
+      finally { if (live) setBusy(false); }
+    })();
+    return () => { live = false; };
+  }, [completeTurn, refresh]);
 
   async function sendMessage(event?: FormEvent<HTMLFormElement>, direct?: string) {
     event?.preventDefault(); const content = (direct ?? text).trim();
@@ -107,23 +133,7 @@ export function GenieApp({ profile, onLogout, onProfileUpdate }: { profile: Prof
       const turn = await api<{ turn_id: string; events_url: string }>(`/api/genie/conversations/${conversation.id}/messages`, {
         method: "POST", body: JSON.stringify({ text: content, request_id: crypto.randomUUID(), expected_revision: conversation.revision }),
       });
-      try { await consumeEvents(turn.events_url); }
-      catch {
-        for (let attempt = 0; attempt < 6; attempt++) {
-          const status = await api<{ status: string; outcome: TurnOutcome }>(`/api/genie/conversations/${conversation.id}/turns/${turn.turn_id}`).catch(() => null);
-          if (status && status.status !== "running") break;
-          await new Promise((resolve) => setTimeout(resolve, 700));
-        }
-      }
-      const result = await api<{ status: string; outcome: TurnOutcome }>(`/api/genie/conversations/${conversation.id}/turns/${turn.turn_id}`);
-      if (result.status === "failed") setError(friendlyErrors[result.outcome.code] ?? "Genie couldn’t finish that request. Your existing cart is still available.");
-      await refresh(conversation.id);
-      if (result.outcome.recommendations?.length) setMessages((old) => {
-        const lastAssistant = old.findLastIndex((message) => message.role === "assistant");
-        return old.map((message, index) => index === lastAssistant
-          ? { ...message, picks: result.outcome.recommendations } : message);
-      });
-      if (result.outcome.code === "CLARIFICATION_REQUIRED" && result.outcome.question) setNotice(result.outcome.question);
+      await completeTurn(conversation.id, turn.turn_id, turn.events_url);
     } catch (problem) {
       const failure = problem as { code?: string };
       setError(friendlyErrors[failure.code ?? ""] ?? "We couldn’t send that. Your cart has not been assumed to change.");
@@ -156,12 +166,9 @@ export function GenieApp({ profile, onLogout, onProfileUpdate }: { profile: Prof
     if (!conversation || !cart) return;
     setError("");
     try {
-      if (quantity < 1) {
-        await api(`/api/cart/items/${encodeURIComponent(dish)}`, { method: "DELETE" });
-        await refresh(conversation.id);
-        return;
-      }
-      await api(`/api/cart/items/${encodeURIComponent(dish)}`, { method: "PATCH", body: JSON.stringify({ quantity }) });
+      await api(`/api/genie/conversations/${conversation.id}/cart/items/${encodeURIComponent(dish)}`, {
+        method: "PATCH", body: JSON.stringify({ quantity, expected_revision: cart.revision }),
+      });
       await refresh(conversation.id);
     } catch (problem) { const failure = problem as { code?: string }; setError(friendlyErrors[failure.code ?? ""] ?? "That change wasn’t applied. The cart below shows its current contents."); await refresh(conversation.id); }
   }
@@ -201,8 +208,8 @@ export function GenieApp({ profile, onLogout, onProfileUpdate }: { profile: Prof
       <aside className={`cart-panel ${cartOpen ? "mobile-open" : ""}`} aria-label="Your cart">
         <div className="cart-heading"><div><p className="eyebrow">YOUR ORDER</p><h2>Cart <span>{cart?.items.length ?? 0}</span></h2></div><button className="mobile-close" onClick={() => setCartOpen(false)}>Close</button></div>
         <CartContents cart={cart} onQuantity={setQuantity} />
-        {review && <ReviewPanel review={review} stale={review.status === "requires_fresh_preview" || cart?.revision !== review.preview.cart_revision} onConfirm={() => void confirm(review.status === "awaiting_high_value_consent")} onRefresh={async () => { if (!conversation) return; const next = await api<Review>(`/api/genie/conversations/${conversation.id}/review`, { method: "POST", body: "{}" }); setReview(next); }} busy={sending} />}
-        {order && <OrderPanel order={order} onRefresh={async () => { const updated = await api<Order>(`/api/orders/${order.order_id}`); setOrder(updated); }} onCancel={async () => { await api(`/api/orders/${order.order_id}/cancel`, { method: "POST", body: "{}" }); const updated = await api<Order>(`/api/orders/${order.order_id}`); setOrder(updated); }} />}
+        {review && <ReviewPanel review={review} stale={review.status === "requires_fresh_preview" || cart?.revision !== review.preview.cart_revision} onConfirm={() => void confirm(review.status === "awaiting_high_value_consent")} onRefresh={async () => { if (!conversation) return; await api(`/api/genie/conversations/${conversation.id}/review`, { method: "POST", body: "{}" }); await refresh(conversation.id); }} busy={sending} />}
+        {order && <OrderPanel order={order} onRefresh={async () => { const updated = await api<Order>(`/api/genie/orders/${order.order_id}`); setOrder(updated); }} onCancel={async () => { await api(`/api/genie/orders/${order.order_id}/cancel`, { method: "POST", body: "{}" }); const updated = await api<Order>(`/api/genie/orders/${order.order_id}`); setOrder(updated); }} />}
         {!review && !order && cart?.items.length ? <p className="cart-hint">Ask Genie to prepare a review when you’re ready. Nothing is ordered until you confirm.</p> : null}
         <p className="sim-note"><span>●</span> Simulated order · no restaurant is contacted</p>
       </aside>

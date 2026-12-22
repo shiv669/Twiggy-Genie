@@ -27,7 +27,7 @@ export type Order = {
 
 export type ConversationMessage = { role: "user" | "assistant"; content: string; created_at?: string };
 export type Conversation = { id: string; title: string; revision: number; pending_review: Review | null;
-  last_order: { order_id: string; total_rupees: number } | null; messages?: ConversationMessage[] };
+  last_order: { order_id: string; total_rupees: number } | null; active_turn_id?: string | null; messages?: ConversationMessage[] };
 
 export type TurnOutcome = { code: string; text?: string; question?: string; recommendations?: {
   dish_id: string; restaurant_id: string; dish_name: string; price_rupees: number; eta_minutes: number;

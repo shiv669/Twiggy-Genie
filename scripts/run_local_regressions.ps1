@@ -1,4 +1,4 @@
-param([int]$ApiPort = 3001, [int]$DbPort = 55432, [switch]$GenieAcceptance, [switch]$GenieOnly, [switch]$GenieRestart, [switch]$GenieFault, [switch]$GenieReceiptFault, [switch]$WebAcceptance)
+param([int]$ApiPort = 3001, [int]$DbPort = 55432, [switch]$GenieAcceptance, [switch]$GenieOnly, [switch]$GenieRestart, [switch]$GenieFault, [switch]$GenieReceiptFault, [switch]$WebAcceptance, [switch]$WebFaultAcceptance)
 
 $ErrorActionPreference = 'Stop'
 $repo = Split-Path -Parent $PSScriptRoot
@@ -22,6 +22,7 @@ $env:GENIE_MCP_URL = "http://127.0.0.1:$ApiPort/mcp"
 $env:TWIGGY_ALLOW_FIXTURE_MUTATIONS = '1'
 if ($GenieAcceptance) { $env:GENIE_LOCAL_DEBUG = '1' }
 if ($GenieFault) { $env:GENIE_MODEL = 'nvidia/twiggy-unavailable-model-probe' }
+if ($WebFaultAcceptance) { $env:GENIE_MODEL = 'nvidia/twiggy-unavailable-model-probe'; $env:GENIE_BROWSER_PROVIDER_FAULT = '1' }
 if ($GenieReceiptFault) { $env:GENIE_TEST_MODE = '1'; $env:GENIE_TEST_CRASH_AFTER_MCP_PLACEMENT = '1' }
 Remove-Item Env:DATABASE_URL -ErrorAction SilentlyContinue
 Remove-Item Env:TWIGGY_ENV -ErrorAction SilentlyContinue
@@ -58,7 +59,7 @@ try {
         @('scripts/mcp_acceptance.py',"http://127.0.0.1:$ApiPort"),
         @('scripts/mcp_security.py',"http://127.0.0.1:$ApiPort")
     )
-    if ($GenieOnly -and -not ($GenieAcceptance -or $GenieFault -or $GenieReceiptFault -or $WebAcceptance)) { throw '-GenieOnly requires an acceptance mode' }
+    if ($GenieOnly -and -not ($GenieAcceptance -or $GenieFault -or $GenieReceiptFault -or $WebAcceptance -or $WebFaultAcceptance)) { throw '-GenieOnly requires an acceptance mode' }
     if ($GenieOnly) { $commands = @() }
     foreach ($arguments in $commands) {
         Write-Output ('RUN ' + ($arguments -join ' '))
@@ -141,6 +142,29 @@ try {
             Pop-Location
         }
     }
+    if ($WebFaultAcceptance) {
+        Push-Location (Join-Path $repo 'web')
+        try {
+            $env:GENIE_BACKEND_URL = "http://127.0.0.1:$ApiPort"
+            npm run build
+            if ($LASTEXITCODE -ne 0) { throw 'Frontend production build failed' }
+            if (Get-NetTCPConnection -LocalPort 3000 -State Listen -ErrorAction SilentlyContinue) { throw 'Port 3000 is in use; stop the existing local web process first' }
+            $node = (Get-Command node.exe -ErrorAction Stop).Source
+            $webProcess = Start-Process -FilePath $node -WorkingDirectory (Join-Path $repo 'web') -ArgumentList @('node_modules/next/dist/bin/next','start','--hostname','127.0.0.1','--port','3000') -PassThru -WindowStyle Hidden -RedirectStandardError (Join-Path $repo 'results/genie-web-fault-error.log') -RedirectStandardOutput (Join-Path $repo 'results/genie-web-fault-output.log')
+            $webReady = $false
+            for ($attempt = 0; $attempt -lt 30; $attempt++) {
+                try { $reply = Invoke-WebRequest -Uri 'http://127.0.0.1:3000' -TimeoutSec 2 -UseBasicParsing; if ($reply.StatusCode -eq 200) { $webReady = $true; break } }
+                catch { Start-Sleep -Seconds 1 }
+            }
+            if (-not $webReady) { throw 'Next.js did not become ready within 30 seconds' }
+            npm run test:e2e -- tests/provider-failure.spec.ts
+            if ($LASTEXITCODE -ne 0) { throw 'Browser provider failure acceptance failed' }
+        } finally {
+            if ($webProcess -and -not $webProcess.HasExited) { Stop-Process -Id $webProcess.Id -Force -ErrorAction SilentlyContinue }
+            Remove-Item Env:GENIE_BACKEND_URL -ErrorAction SilentlyContinue
+            Pop-Location
+        }
+    }
 } finally {
     $ownedApiProcesses = Get-CimInstance Win32_Process | Where-Object { $_.CommandLine -like "*uvicorn server:app*--port $ApiPort*" }
     foreach ($process in $ownedApiProcesses) { Stop-Process -Id $process.ProcessId -Force -ErrorAction SilentlyContinue }
@@ -156,4 +180,5 @@ try {
     Pop-Location
     Remove-Item Env:PGPASSWORD -ErrorAction SilentlyContinue
     Remove-Item Env:GENIE_MODEL -ErrorAction SilentlyContinue
+    Remove-Item Env:GENIE_BROWSER_PROVIDER_FAULT -ErrorAction SilentlyContinue
 }

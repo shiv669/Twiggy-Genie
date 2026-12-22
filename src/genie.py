@@ -64,6 +64,11 @@ class ApprovalInput(Strict):
     total_rupees: int = Field(ge=0, le=100000)
 
 
+class CartQuantityInput(Strict):
+    quantity: int = Field(ge=0, le=20)
+    expected_revision: int = Field(ge=0)
+
+
 def user_auth(authorization: str | None = Header(default=None)):
     if not authorization or not authorization.startswith("Bearer "):
         raise CommerceError("UNAUTHORIZED", 401)
@@ -524,6 +529,50 @@ def read_review(conversation_id: uuid.UUID, auth=Depends(user_auth)):
     with connect() as conn:
         row = conversation_row(conn, auth[0], conversation_id)
     return {"pending_review": public_conversation(row)["pending_review"]}
+
+
+@router.patch("/conversations/{conversation_id}/cart/items/{dish_id}")
+async def edit_cart_quantity(conversation_id: uuid.UUID, dish_id: str, body: CartQuantityInput,
+                             auth=Depends(user_auth)):
+    with connect() as conn:
+        conversation_row(conn, auth[0], conversation_id)
+    action = "remove" if body.quantity == 0 else "set"
+    async with Client(MCP_URL, mode="2026-07-28", auth=Bearer(auth[1])) as client:
+        result = await client.call_tool("add_to_cart", {"action": action, "dish_id": dish_id,
+            **({"quantity": body.quantity} if body.quantity else {}),
+            "expected_revision": body.expected_revision})
+    outcome = result.structured_content or {}
+    if not isinstance(outcome, dict) or not outcome.get("ok"):
+        code = outcome.get("code", "CART_EDIT_FAILED") if isinstance(outcome, dict) else "CART_EDIT_FAILED"
+        raise CommerceError(code, 409 if code in ("CART_CHANGED", "CART_REVISION_CONFLICT") else 400)
+    cart = outcome.get("data") or {}
+    with connect() as conn:
+        conversation_row(conn, auth[0], conversation_id, True)
+        conn.execute("UPDATE genie_conversations SET revision=revision+1,updated_at=now() WHERE id=%s AND user_id=%s",
+                     (conversation_id, auth[0]))
+    return {"code": outcome.get("code", "OK"), "cart": cart}
+
+
+@router.get("/orders/{order_id}")
+async def read_order(order_id: str, auth=Depends(user_auth)):
+    async with Client(MCP_URL, mode="2026-07-28", auth=Bearer(auth[1])) as client:
+        result = await client.call_tool("track_order", {"order_id": order_id})
+    outcome = result.structured_content or {}
+    if not isinstance(outcome, dict) or not outcome.get("ok"):
+        code = outcome.get("code", "ORDER_NOT_FOUND") if isinstance(outcome, dict) else "ORDER_NOT_FOUND"
+        raise CommerceError(code, 404 if code in ("ORDER_NOT_FOUND", "ORDER_NOT_OWNED") else 409)
+    return outcome.get("data") or {}
+
+
+@router.post("/orders/{order_id}/cancel")
+async def cancel_order(order_id: str, auth=Depends(user_auth)):
+    async with Client(MCP_URL, mode="2026-07-28", auth=Bearer(auth[1])) as client:
+        result = await client.call_tool("cancel_order", {"order_id": order_id})
+    outcome = result.structured_content or {}
+    if not isinstance(outcome, dict) or not outcome.get("ok"):
+        code = outcome.get("code", "CANCEL_REJECTED") if isinstance(outcome, dict) else "CANCEL_REJECTED"
+        raise CommerceError(code, 404 if code in ("ORDER_NOT_FOUND", "ORDER_NOT_OWNED") else 409)
+    return outcome.get("data") or {}
 
 
 @router.post("/conversations/{conversation_id}/reviews/{review_id}/confirm")

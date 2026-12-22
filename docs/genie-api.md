@@ -19,6 +19,9 @@ All routes below require `Authorization: Bearer <user-token>` from normal sign i
 | GET | `/api/genie/conversations/{id}/review` | Read the public pending review. |
 | POST | `/api/genie/conversations/{id}/reviews/{review_id}/confirm` | Separate user decision; body `{ "cart_revision": 3, "total_rupees": 420 }`. |
 | POST | `/api/genie/conversations/{id}/reviews/{review_id}/confirm-high-value` | Additional decision above Rs 2,000, with the same exact body. |
+| PATCH | `/api/genie/conversations/{id}/cart/items/{dish_id}` | Set quantity with `{ "quantity": 0..20, "expected_revision": 4 }`; zero removes. The handler calls MCP `add_to_cart` and rejects stale revisions. |
+| GET | `/api/genie/orders/{order_id}` | Owner-scoped tracking through MCP `track_order`. |
+| POST | `/api/genie/orders/{order_id}/cancel` | Owner-scoped cancellation through MCP `cancel_order`. |
 
 The application review ID is public to its authenticated owner. The commerce confirmation token is held only in process memory. Each preview also returns a durable, user-scoped operation reference derived from the PostgreSQL preview row. The required `track_order` tool accepts either the traditional `order_id` or this optional `operation_id`. It returns `NOT_PLACED` if no order is linked; it never creates an order. If MCP placement committed but the Genie process died before writing its conversation receipt, a retry checks that reference through MCP, records the original order and returns its actual receipt. After a normal restart with no placed order, a pending review reports `requires_fresh_preview` and cannot be placed; call `POST .../review` again. Repeating an approval for an already placed review returns the same order ID and creates no second order.
 
@@ -27,6 +30,8 @@ The application review ID is public to its authenticated owner. The commerce con
 Each SSE record has an `id`, `event`, and JSON `data` containing `turn_id` and `sequence`. Observed event types include `turn_started`, `model_started`, `model_complete`, `intent_extracted`, `selective_route`, `tool_started`, `tool_completed`, `cart_updated`, `preview_ready`, `response_ready`, `order_placed`, `turn_completed`, and `turn_failed`. A `tool_completed` record includes tool name, outcome code, duration and cart revision when available. `response_ready` text is deterministically constructed from actual outcomes; no provider token streaming or artificial typing is claimed. Confirmation tokens, bearer tokens and full delivery addresses are absent from the stream.
 
 A Next.js client should consume SSE using `fetch` with an `Authorization` header. Browser `EventSource` cannot supply that header. The client should treat `cart_updated` and `/state` as structured commerce state, `preview_ready` as a prompt to fetch the review, and `turn_completed` as a signal to read the durable turn outcome. It should never parse prices or authorization from prose. Allow a specific frontend origin through `GENIE_ALLOWED_ORIGINS`; wildcard credentialed CORS is not configured.
+
+The local consumer app in `web/` uses a same-origin Next.js proxy instead of exposing a bearer to client JavaScript. Registration and login set a `HttpOnly`, `SameSite=Strict` cookie. The proxy forwards the token only server-side, rejects cross-origin mutation requests, and streams SSE bodies. A browser reload observes an existing active turn and resumes its event stream without submitting another message. Cart edits, previews, placement, tracking and cancellation all use the official MCP client from the authenticated Genie service.
 
 ## Local journey
 
@@ -43,3 +48,15 @@ Run the full isolated proof on Windows with `& .\scripts\run_local_regressions.p
 ## Verified local checkpoint
 
 The full disposable run passed 38 Python tests, 200 independent catalogue comparisons with zero mismatches, 79 MCP acceptance checks, and the Genie journey, injection and restart scripts. The real Genie journey observed `model_started` over SSE while the turn was still running, then an authoritative cart, preview, separate ordinary consent and order receipt. A separate high-value journey rejected premature high-value approval, required two decisions, and two concurrent final approval requests returned one persisted order. The first measured natural-language turn took 5.892 seconds; the measured journey script took 27.835 seconds on one local run. These are local observations, not deployed latency guarantees. A separate fault run using an unavailable provider model returned `PROVIDER_PERMANENT`, marked the turn failed and preserved the cart. The public AWS release remains unchanged.
+
+## Local browser verification
+
+The consumer interface in `web/` is local-only. It uses the routes above through an HttpOnly cookie proxy. It never reads bearer credentials or raw commerce confirmation IDs. Cart quantity buttons use the MCP-backed Genie endpoint in the route table. The review panel shows actual preview values and needs a separate click; an order over Rs 2,000 needs a second click on the exact amount. The public AWS service remains unchanged.
+
+On Windows with Docker Desktop, `.ven` and the root `.env` containing `NVIDIA_API`, run:
+
+```powershell
+& .\scripts\run_local_regressions.ps1 -GenieOnly -WebAcceptance
+```
+
+The real browser case reloads while an inference turn is in flight, checks SSE recovery, changes the cart through MCP, verifies stale-review rejection, completes standard and high-value simulated ordering, reloads the receipt, and checks a second user's isolation. `& .\scripts\run_local_regressions.ps1 -GenieOnly -WebFaultAcceptance` runs the provider-error screen against an intentionally unavailable model and confirms that the authoritative cart remains empty. Screenshots are kept in ignored `results/genie-browser/`.
