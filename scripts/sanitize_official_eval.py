@@ -51,6 +51,7 @@ def public_case(row):
             "failure_class": row.get("failure_class") or (
                 None if row.get("checks", {}).get("official_expected_success") else failure_class(row)),
             "metrics": row.get("metrics"),
+            "observable_intent_decisions": row.get("evidence", {}).get("intent_decisions", []),
             "execution_error": row.get("execution_error")}
 
 

@@ -517,6 +517,7 @@ def extract_intent(inference, model, trace, profile, ledger, text):
         "Do not fabricate catalog facts. Use null for unspecified fields. Interpret the latest turn; a correction changes only named fields. "
         "Profile dietary/allergy restrictions are not user-overridable. Put every explicitly requested dish in requested_items with quantity. "
         "Use cuisine only for a cuisine, and dish_preference for one requested dish. Use clarify if missing information materially changes the action. "
+        "Map a broad food category that can include several menu items to cuisine; reserve dish_preference for a specific named item. "
         "For a broad actionable meal request with no named dish, set selection_policy=choose_for_me and let catalogue ranking select one safe feasible item. "
         "This includes a request for a meal, lunch, dinner or food that leaves the dish choice open, including a food category plus hard dietary, allergy or budget constraints. "
         "Do not ask the user to choose among equivalent safe catalogue items. selection_policy must be exactly choose_for_me, ask_me or null. "
@@ -942,6 +943,9 @@ async def run_selective(tools, inference, model, trace, profile, ledger, user_te
     if intent is None:
         return {"ok": False, "code": "MODEL_OUTPUT_INVALID"}
     ledger.update(intent)
+    trace.event("intent_extracted", operation=intent.operation, selection_policy=intent.selection_policy,
+                uncertain=intent.uncertain, dish_preference=intent.dish_preference,
+                cuisine=intent.cuisine, spice_preference=intent.spice_preference)
     direct_operations = {"clarify", "track", "cancel", "explore", "view_cart", "clear", "remove", "replace", "set_quantity", "checkout"}
     if intent.operation in direct_operations:
         trace.event("selective_route", route="direct", reason=intent.operation)

@@ -1,4 +1,4 @@
-param([int]$ApiPort = 3001, [int]$DbPort = 55432, [switch]$GenieAcceptance, [switch]$GenieOnly, [switch]$GenieRestart, [switch]$GenieFault, [switch]$GenieReceiptFault, [switch]$WebAcceptance, [switch]$WebFaultAcceptance, [switch]$OfficialEval, [switch]$AdversarialEval, [int[]]$OfficialCases)
+param([int]$ApiPort = 3001, [int]$DbPort = 55432, [switch]$GenieAcceptance, [switch]$GenieOnly, [switch]$GenieRestart, [switch]$GenieFault, [switch]$GenieReceiptFault, [switch]$WebAcceptance, [switch]$WebFaultAcceptance, [switch]$OfficialEval, [switch]$AdversarialEval, [switch]$GenieHoldout, [int[]]$OfficialCases)
 
 $ErrorActionPreference = 'Stop'
 $repo = Split-Path -Parent $PSScriptRoot
@@ -59,7 +59,7 @@ try {
         @('scripts/mcp_acceptance.py',"http://127.0.0.1:$ApiPort"),
         @('scripts/mcp_security.py',"http://127.0.0.1:$ApiPort")
     )
-    if ($GenieOnly -and -not ($GenieAcceptance -or $GenieFault -or $GenieReceiptFault -or $WebAcceptance -or $WebFaultAcceptance -or $OfficialEval -or $AdversarialEval)) { throw '-GenieOnly requires an acceptance mode' }
+    if ($GenieOnly -and -not ($GenieAcceptance -or $GenieFault -or $GenieReceiptFault -or $WebAcceptance -or $WebFaultAcceptance -or $OfficialEval -or $AdversarialEval -or $GenieHoldout)) { throw '-GenieOnly requires an acceptance mode' }
     if ($GenieOnly) { $commands = @() }
     foreach ($arguments in $commands) {
         Write-Output ('RUN ' + ($arguments -join ' '))
@@ -127,6 +127,11 @@ try {
         Write-Output 'RUN scripts/mcp_adversarial_eval.py'
         & $python scripts/mcp_adversarial_eval.py
         if ($LASTEXITCODE -ne 0) { throw 'Direct MCP adversarial evaluation failed' }
+    }
+    if ($GenieHoldout) {
+        Write-Output 'RUN scripts/genie_adversarial_eval.py'
+        & $python scripts/genie_adversarial_eval.py
+        if ($LASTEXITCODE -ne 0) { throw 'Genie holdout evaluation failed' }
     }
     if ($WebAcceptance) {
         Push-Location (Join-Path $repo 'web')
