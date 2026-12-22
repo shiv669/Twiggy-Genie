@@ -286,15 +286,20 @@ def main():
     parser.add_argument("--base", default=os.getenv("TWIGGY_TEST_URL", "http://127.0.0.1:3001"))
     parser.add_argument("--output", default="results/official-baseline.json")
     parser.add_argument("--limit", type=int, default=40)
+    parser.add_argument("--case", type=int, nargs="+")
     args = parser.parse_args()
     if args.limit < 1 or args.limit > 40:
         parser.error("--limit must be between 1 and 40")
+    if args.case and any(value < 1 or value > 40 for value in args.case):
+        parser.error("--case values must be official intent numbers from 1 to 40")
+    selected_cases = ([case for case in INTENTS if case["id"] in set(args.case)]
+                      if args.case else INTENTS[:args.limit])
     records = []
     stop_reason = None
     with httpx.Client(timeout=25) as client:
         health = client.get(args.base + "/ready")
         health.raise_for_status()
-        for index, case in enumerate(INTENTS[:args.limit], start=1):
+        for index, case in enumerate(selected_cases, start=1):
             try:
                 record = evaluate_one(client, args.base, case, index)
             except (httpx.HTTPError, KeyError, ValueError, RuntimeError) as exc:
@@ -310,6 +315,8 @@ def main():
                 print(json.dumps({"case": case["id"], "status": "execution_error", "category": type(exc).__name__}), flush=True)
                 break
             records.append(record)
+            record["failure_class"] = (None if record["checks"]["official_expected_success"]
+                                       else failure_class(record))
             print(json.dumps({"case": case["id"], "code": record["actual"]["code"],
                               "feasibility": record["feasibility"]["status"],
                               "official_expected_success": record["checks"]["official_expected_success"],
@@ -321,7 +328,7 @@ def main():
             if provider_failure and provider_failure.get("status") in (401, 403, 429):
                 stop_reason = f"provider_status_{provider_failure['status']}"
                 break
-    remaining = max(0, args.limit - len(records))
+    remaining = max(0, len(selected_cases) - len(records))
     payload = {"generated_at_utc": datetime.now(timezone.utc).isoformat(),
                "model": os.getenv("GENIE_MODEL", "nvidia/nemotron-3.5-super-vl-120b-a12b"),
                "mode": "real authenticated Genie HTTP; actual MCP and PostgreSQL; no expected labels sent to agent",

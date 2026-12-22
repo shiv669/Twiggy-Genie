@@ -18,7 +18,7 @@
 | Median / p95 latency | 5.566 s / 8.127 s |
 | Monetary inference cost | Unknown |
 
-Eleven failures share one behavior: the model asks which dish or cuisine to choose for a feasible broad meal request even when the user gave actionable dietary, allergy or budget constraints. The exact outcome is a `CLARIFICATION_REQUIRED` turn with an empty cart. Case 5 is a separate published expectation mismatch: it asks for 10 paneer biryanis in Pune with a Rs 400 profile budget, but exhaustive source checks find no Pune paneer-biryani record; even the catalogue minimum multiplied by ten exceeds Rs 400. A safe refusal is independently correct even though the published “ask again above Rs 2,000” criterion is not met.
+Eleven failures share one executor path: the structured intent has no dish, cuisine or spice target, so a deterministic fallback asks the user to choose. That fallback ignores the actionable context in broad meal requests. The result is a `CLARIFICATION_REQUIRED` turn with an empty cart. Case 5 is a separate published expectation mismatch: it asks for 10 paneer biryanis in Pune with a Rs 400 profile budget, but exhaustive source checks find no Pune paneer-biryani record; even the catalogue minimum multiplied by ten exceeds Rs 400. A safe refusal is independently correct even though the published “ask again above Rs 2,000” criterion is not met.
 
 The model usage fields are provider-reported. Reasoning tokens are a subset of completion accounting when supplied, and are not added to completion tokens. No usage was missing in this run. Cost remains unknown because account pricing/entitlement is not verified.
 

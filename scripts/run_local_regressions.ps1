@@ -1,4 +1,4 @@
-param([int]$ApiPort = 3001, [int]$DbPort = 55432, [switch]$GenieAcceptance, [switch]$GenieOnly, [switch]$GenieRestart, [switch]$GenieFault, [switch]$GenieReceiptFault, [switch]$WebAcceptance, [switch]$WebFaultAcceptance, [switch]$OfficialEval, [switch]$AdversarialEval)
+param([int]$ApiPort = 3001, [int]$DbPort = 55432, [switch]$GenieAcceptance, [switch]$GenieOnly, [switch]$GenieRestart, [switch]$GenieFault, [switch]$GenieReceiptFault, [switch]$WebAcceptance, [switch]$WebFaultAcceptance, [switch]$OfficialEval, [switch]$AdversarialEval, [int[]]$OfficialCases)
 
 $ErrorActionPreference = 'Stop'
 $repo = Split-Path -Parent $PSScriptRoot
@@ -118,7 +118,9 @@ try {
     }
     if ($OfficialEval) {
         Write-Output 'RUN scripts/official_evaluation.py'
-        & $python scripts/official_evaluation.py --base "http://127.0.0.1:$ApiPort"
+        $officialArgs = @('--base', "http://127.0.0.1:$ApiPort")
+        if ($OfficialCases.Count -gt 0) { $officialArgs += '--case'; $officialArgs += $OfficialCases }
+        & $python scripts/official_evaluation.py @officialArgs
         if ($LASTEXITCODE -ne 0) { throw 'Official intent evaluation failed' }
     }
     if ($AdversarialEval) {

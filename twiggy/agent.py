@@ -35,6 +35,7 @@ class ConstraintUpdate(BaseModel):
     target_dish_preference: str | None = Field(default=None, max_length=120)
     requested_items: list["BasketLine"] = Field(default_factory=list, max_length=8)
     operation: Literal["shop", "explore", "view_cart", "set_quantity", "replace", "remove", "clear", "track", "cancel", "clarify", "checkout", "other"] = "shop"
+    selection_policy: Literal["choose_for_me", "ask_me"] | None = None
     order_id: str | None = None
     clarification: str | None = None
     uncertain: list[str] = Field(default_factory=list)
@@ -516,13 +517,16 @@ def extract_intent(inference, model, trace, profile, ledger, text):
         "Do not fabricate catalog facts. Use null for unspecified fields. Interpret the latest turn; a correction changes only named fields. "
         "Profile dietary/allergy restrictions are not user-overridable. Put every explicitly requested dish in requested_items with quantity. "
         "Use cuisine only for a cuisine, and dish_preference for one requested dish. Use clarify if missing information materially changes the action. "
+        "For a broad actionable meal request with no named dish, set selection_policy=choose_for_me and let catalogue ranking select one safe feasible item. "
+        "This includes a request for a meal, lunch, dinner or food that leaves the dish choice open; do not ask the user to choose among equivalent safe catalogue items. "
+        "Set selection_policy=ask_me for a vague quality-only request without an actionable meal or constraints, or when a missing referent prevents a safe action. "
         "Use explore for read-only find/search/compare requests; shop only when the user asks to select or add to cart. "
         "Use track for order status and cancel for cancellation. If an order ID is missing, ask for it. "
         "For quantity changes, set quantity_mode=set when the user states a new total ('make it two'), or add when they request more ('add another'). "
         "Use basket_size for a requested number of distinct dishes; quantity is units of one dish. "
         "Use operation=replace for a swap, target_dish_preference for the old cart item, dish_preference for a named new item, and spice_relation for relative heat. "
         "Return exactly one JSON object with these keys: diet, allergens, city, cuisine, budget, quantity, quantity_mode, basket_size, max_eta_minutes, "
-        "dish_preference, target_dish_preference, restaurant_preference, max_spice, spice_preference, spice_relation, operation, order_id, clarification, requested_items, uncertain. "
+        "dish_preference, target_dish_preference, restaurant_preference, max_spice, spice_preference, spice_relation, operation, selection_policy, order_id, clarification, requested_items, uncertain. "
         "Use null for omitted scalar facts, [] for requested_items and uncertain. Each requested_items entry has only dish_preference and quantity."},
         {"role": "user", "content": json.dumps({"profile": profile, "ledger": ledger.public(), "conversation": text})}]
     answer = model_json(inference, model, trace, prompt, response_format={"type": "json_object"})
@@ -719,8 +723,9 @@ async def deterministic_execute(tools, ledger, intent, strategy, trace):
             not any(value is not None for value in (
                 intent.dish_preference, intent.cuisine, intent.restaurant_preference,
                 intent.spice_preference, intent.max_spice, intent.max_eta_minutes))):
-        return {"ok": True, "code": "CLARIFICATION_REQUIRED", "data": {
-            "question": "What kind of dish or cuisine would you like?"}}
+        if intent.selection_policy != "choose_for_me":
+            return {"ok": True, "code": "CLARIFICATION_REQUIRED", "data": {
+                "question": "What kind of dish or cuisine would you like?"}}
     records, searched, exhausted = [], None, False
     wanted = (intent.dish_preference or ledger.value("dish_preference") or "").casefold()
     for page in range(5):
@@ -809,7 +814,8 @@ async def run_structured(tools, inference, model, trace, profile, ledger, user_t
     if not intent:
         return {"ok": False, "code": "MODEL_OUTPUT_INVALID", "next_action": "ask_user_to_rephrase"}
     ledger.update(intent)
-    trace.event("intent_extracted", operation=intent.operation, uncertain=intent.uncertain,
+    trace.event("intent_extracted", operation=intent.operation, selection_policy=intent.selection_policy,
+                uncertain=intent.uncertain,
                 dish_preference=intent.dish_preference, cuisine=intent.cuisine,
                 spice_preference=intent.spice_preference, quantity_mode=intent.quantity_mode)
     return await deterministic_execute(tools, ledger, intent, "structured", trace)

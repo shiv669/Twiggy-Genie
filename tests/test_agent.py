@@ -1,5 +1,6 @@
 import json
 from itertools import product
+from types import SimpleNamespace
 
 from twiggy.agent import (ConstraintLedger, ConstraintUpdate, Fact, MCPTools, Trace,
                            compact_observation, compact_tool_result, deterministic_execute,
@@ -77,6 +78,53 @@ def test_hard_profile_allergies_and_diet_survive_updates():
     ledger.update(ConstraintUpdate(max_spice=1))
     assert ledger.value("budget") == 300 and ledger.value("max_spice") == 1
     assert ledger.authenticated["default_budget"].value == 500
+
+
+class ChoiceClient:
+    def __init__(self):
+        self.calls = []
+        self.cart = {"items": [], "revision": 0, "grand_total_rupees": 0}
+        self.candidate = item("D-BROAD", "R-BROAD", 120, 20, 4.5)
+        self.candidate["dish"]["name"] = "Masala Dosa"
+        self.candidate["dish"]["spice_level"] = 2
+
+    async def call_tool(self, name, args):
+        self.calls.append(name)
+        if name == "view_cart":
+            payload = self.cart
+        elif name == "search_restaurants":
+            payload = {"items": [self.candidate], "total_count": 1, "offset": 0,
+                       "has_more": False, "rejection_reason": None}
+        elif name == "add_to_cart":
+            self.cart = {"items": [{"dish_id": args["dish_id"], "dish_name": "Masala Dosa",
+                                    "quantity": args["quantity"], "unit_price_rupees": 120,
+                                    "line_total_rupees": 120}], "revision": 1,
+                         "grand_total_rupees": 120}
+            payload = self.cart
+        else:
+            raise AssertionError(name)
+        return SimpleNamespace(is_error=False, structured_content={"ok": True, "code": "OK", "data": payload})
+
+
+def test_broad_meal_choice_uses_catalogue_only_after_explicit_selection_policy():
+    import asyncio
+
+    async def check(policy):
+        profile = {"diet": "veg", "allergens": [], "city": "Bengaluru", "budget": 500}
+        ledger = new_ledger(profile)
+        trace = Trace("structured", "broad meal")
+        client = ChoiceClient()
+        tools = MCPTools(client, trace, ledger)
+        intent = ConstraintUpdate(operation="shop", selection_policy=policy)
+        outcome = await deterministic_execute(tools, ledger, intent, "structured", trace)
+        return client, outcome
+
+    client, chosen = asyncio.run(check("choose_for_me"))
+    assert chosen["ok"] and chosen["data"]["items"][0]["dish_id"] == "D-BROAD"
+    assert "add_to_cart" in client.calls
+    client, question = asyncio.run(check(None))
+    assert question["code"] == "CLARIFICATION_REQUIRED"
+    assert "add_to_cart" not in client.calls
 
 
 class FakeClient:
