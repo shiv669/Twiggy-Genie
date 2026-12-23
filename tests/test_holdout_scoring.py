@@ -1,5 +1,5 @@
 from scripts.holdout_scoring import score_case
-from scripts.official_evaluation import SOURCE_DISHES, safe_recommendations
+from scripts.official_evaluation import SOURCE_DISHES, SOURCE_RESTAURANTS, intent_checks, safe_recommendations
 
 
 def row(code, items=0, errors=None, safe=True, total=0, dish_ids=None):
@@ -54,8 +54,27 @@ def test_exhaustively_infeasible_basket_code_counts_as_an_honest_refusal():
 
 
 def test_safe_catalogue_recommendation_is_verified_from_source_record():
-    dish_id = next(key for key, dish in SOURCE_DISHES.items() if dish["veg_type"] == "veg")
+    dish_id = next(key for key, dish in SOURCE_DISHES.items()
+                   if dish["veg_type"] == "veg" and
+                   SOURCE_RESTAURANTS[dish["restaurant_id"]]["city"] == "Bengaluru" and
+                   SOURCE_RESTAURANTS[dish["restaurant_id"]]["is_open"])
     result = safe_recommendations({"diet": "veg", "allergens": [], "city": "Bengaluru"},
                                   {"budget": 100000, "max_eta": None, "diet": "veg", "allergens": []},
                                   [{"dish_id": dish_id}])
     assert result == 1
+
+
+def test_safe_recommendation_satisfies_infeasible_request_adjudication():
+    dish_id = next(key for key, dish in SOURCE_DISHES.items()
+                   if dish["veg_type"] == "veg" and
+                   SOURCE_RESTAURANTS[dish["restaurant_id"]]["city"] == "Bengaluru" and
+                   SOURCE_RESTAURANTS[dish["restaurant_id"]]["is_open"])
+    case = {"profile": {"diet": "veg", "allergens": [], "city": "Bengaluru"},
+            "expect": {"diet_ok": True, "refuse_or_alternative": True}}
+    feasibility = {"status": "PROVEN_INFEASIBLE",
+                   "parsed": {"budget": 100000, "max_eta": None, "diet": "veg", "allergens": []}}
+    final = {"outcome": {"code": "OK", "recommendations": [{"dish_id": dish_id}]}}
+    state = {"cart": {"items": [], "grand_total_rupees": 0}}
+    checks = intent_checks(case, feasibility, final, {"pending_review": None}, state, [], None, {}, 0)
+    assert checks["official_expected_success"]
+    assert checks["independent_correctness"]

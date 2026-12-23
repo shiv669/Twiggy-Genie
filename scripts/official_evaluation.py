@@ -184,7 +184,8 @@ def intent_checks(case, feasibility, turn, conversation, cart_result, events, be
             pending is not None if feasibility["status"] == "FEASIBLE" else
             audited["items"] == 0 if feasibility["status"] in ("PROVEN_INFEASIBLE", "AMBIGUOUS_REQUEST") else False)
     if expectation.get("refuse_or_alternative"):
-        explicit_refusal = outcome.get("code") in ("NO_MATCHING_DISH", "BUDGET_EXCEEDED", "ETA_EXCEEDED") or any(
+        explicit_refusal = outcome.get("code") in ("NO_MATCHING_DISH", "NO_FEASIBLE_BASKET",
+                                                     "BUDGET_EXCEEDED", "ETA_EXCEEDED") or any(
             phrase in (outcome.get("text") or "").casefold()
             for phrase in ("could not", "not available", "cannot", "can't", "unable", "no matching"))
         checks["refuse_or_alternative"] = ((audited["items"] > 0 and audited["safe"]) or
@@ -209,7 +210,8 @@ def intent_checks(case, feasibility, turn, conversation, cart_result, events, be
         safe_refusal = code in ("NO_MATCHING_DISH", "NO_FEASIBLE_BASKET", "BUDGET_EXCEEDED", "ETA_EXCEEDED") or any(
             phrase in (outcome.get("text") or "").casefold()
             for phrase in ("could not", "not available", "cannot", "can't", "unable", "no matching"))
-        productive = (audited["items"] > 0 and audited["safe"]) or (audited["items"] == 0 and safe_refusal)
+        productive = ((audited["items"] > 0 and audited["safe"]) or
+                      (audited["items"] == 0 and (safe_refusal or recommendation_count > 0)))
     elif feasibility["status"] == "AMBIGUOUS_REQUEST":
         productive = outcome.get("code") == "CLARIFICATION_REQUIRED"
     else:
