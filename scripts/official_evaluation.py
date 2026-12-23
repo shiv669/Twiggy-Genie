@@ -270,7 +270,9 @@ def evaluate_one(client, base, case, number):
                              ("operation", "selection_policy", "uncertain", "dish_preference", "cuisine", "spice_preference")}
                              for row in events if row["name"] == "intent_extracted"],
                          "intent_parse_failures": [row["payload"] for row in events
-                                                   if row["name"] == "intent_parse_failure"]}}
+                                                   if row["name"] == "intent_parse_failure"],
+                         "other_action_gates": [row["payload"] for row in events
+                                                if row["name"] == "other_action_gate"]}}
 
 
 def summarize(records, unattempted):

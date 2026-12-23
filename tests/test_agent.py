@@ -140,6 +140,25 @@ def test_recommendation_intent_explores_without_mutating_cart_or_previewing():
     assert [name for name, _ in client.calls] == ["search_restaurants"]
 
 
+def test_explicit_purchase_language_can_recover_other_intent_without_changing_recommendations():
+    import asyncio
+    from twiggy.agent import explicit_purchase_action
+
+    profile = {"diet": "veg", "allergens": [], "city": "Bengaluru", "budget": 500}
+    ledger = new_ledger(profile)
+    trace = Trace("structured", "explicit-purchase")
+    client = ChoiceClient()
+    intent = ConstraintUpdate(operation="other", selection_policy="choose_for_me")
+    result = asyncio.run(deterministic_execute(MCPTools(client, trace, ledger), ledger, intent,
+                         "structured", trace, "Place an order for a meal that fits my profile."))
+    assert result["ok"]
+    assert "add_to_cart" in client.calls
+    assert explicit_purchase_action("I do not want to order; only show me options.") is False
+    assert explicit_purchase_action("Could you order a suitable meal?") is True
+    assert explicit_purchase_action("Turn 1: order something spicy under 300") is True
+    assert explicit_purchase_action("Turn 1: Help me pick something for dinner") is False
+
+
 class FakeClient:
     def __init__(self):
         self.calls = []

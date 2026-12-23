@@ -217,7 +217,7 @@ def safe_result(outcome):
 def trace_sink(conversation_id, turn_id):
     allowed = {"tool_started", "tool_completed", "tool_failure", "model_started", "model_complete",
                "model_failure", "intent_extracted", "selective_route", "candidate_branch", "basket_exploration",
-               "authorization_block", "intent_parse_failure"}
+               "authorization_block", "intent_parse_failure", "other_action_gate"}
     def emit(kind, fields):
         if kind in allowed:
             append_event(conversation_id, turn_id, kind, fields)

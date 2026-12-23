@@ -6,6 +6,7 @@ import asyncio
 import itertools
 import json
 import os
+import re
 import time
 import uuid
 from dataclasses import asdict, dataclass, field
@@ -260,6 +261,16 @@ def unwrap(result):
 def spending_arg(ledger):
     limit = ledger.value("budget")
     return {"budget": limit} if limit is not None else {}
+
+
+def explicit_purchase_action(text):
+    text = re.split(r"(?:^|\n)(?:User )?Turn \d+:\s*", text or "")[-1]
+    clean = re.sub(r"\b(?:do\s+not|don't|dont|never)\s+(?:want\s+to\s+)?(?:order|buy|purchase|add)\b",
+                   " ", text.casefold())
+    return bool(re.search(
+        r"^\s*(?:please\s+)?(?:place\s+(?:a\s+|an\s+)?order|order|buy|purchase|add)\b|"
+        r"\b(?:i\s+want|i'd\s+like|i\s+would\s+like|can\s+you|could\s+you)\s+(?:to\s+)?(?:order|buy|purchase|add)\b|"
+        r"\bget\s+me\b|\bput\b.{0,40}\bin\s+(?:my\s+)?cart\b", clean))
 
 
 def candidate_score(item, requirements):
@@ -656,7 +667,7 @@ def extract_intent(inference, model, trace, profile, ledger, text):
         return None
 
 
-async def deterministic_execute(tools, ledger, intent, strategy, trace):
+async def deterministic_execute(tools, ledger, intent, strategy, trace, user_text=""):
     if intent.operation == "clarify":
         return {"ok": True, "code": "CLARIFICATION_REQUIRED", "data": {"question": intent.clarification or "Which dish or cuisine do you prefer?"}}
     if intent.operation == "track" and intent.order_id:
@@ -672,7 +683,13 @@ async def deterministic_execute(tools, ledger, intent, strategy, trace):
     if intent.operation == "explore":
         return await search_candidates(tools, ledger, limit=30)
     if intent.operation == "other":
-        return await search_candidates(tools, ledger, limit=30)
+        explicit_purchase = explicit_purchase_action(user_text)
+        trace.event("other_action_gate", explicit_purchase=explicit_purchase,
+                    selection_policy=intent.selection_policy)
+        if intent.selection_policy == "choose_for_me" and explicit_purchase:
+            intent.operation = "shop"
+        else:
+            return await search_candidates(tools, ledger, limit=30)
     if intent.operation == "clear":
         return await tools.call("add_to_cart", {"action": "clear", "expected_revision": ledger.cart_revision} if ledger.cart_revision is not None else {"action": "clear"})
     if intent.operation in ("set_quantity", "remove", "replace"):
@@ -878,7 +895,7 @@ async def run_structured(tools, inference, model, trace, profile, ledger, user_t
                 uncertain=intent.uncertain,
                 dish_preference=intent.dish_preference, cuisine=intent.cuisine,
                 spice_preference=intent.spice_preference, quantity_mode=intent.quantity_mode)
-    return await deterministic_execute(tools, ledger, intent, "structured", trace)
+    return await deterministic_execute(tools, ledger, intent, "structured", trace, user_text)
 
 
 async def run_adaptive(tools, inference, model, trace, profile, ledger, user_text, prepared_intent=None):
@@ -900,10 +917,10 @@ async def run_adaptive(tools, inference, model, trace, profile, ledger, user_tex
                 return {"ok": True, "code": "CLARIFICATION_REQUIRED", "data": {"question": "Should I add that many or set the total quantity?"}}
             if intent.quantity_mode == "set":
                 intent.operation = "set_quantity"
-            return await deterministic_execute(tools, ledger, intent, "adaptive", trace)
+            return await deterministic_execute(tools, ledger, intent, "adaptive", trace, user_text)
     for turn in range(4):
         if intent.operation in ("clarify", "track", "cancel", "explore", "view_cart", "clear", "remove", "replace", "set_quantity", "checkout"):
-            result = await deterministic_execute(tools, ledger, intent, "adaptive", trace)
+            result = await deterministic_execute(tools, ledger, intent, "adaptive", trace, user_text)
             return result
         planning_messages = messages_for(profile, ledger, user_text, observations)
         planning_messages.insert(0, {"role": "system", "content": "Choose the next useful read or mutation path using the constraint ledger and actual tool observations. Return only JSON {next: search|compare|menu|view_cart|add|preview|clarify, question?: string}. Search is bounded to 100 results. Compare at most three relevant restaurants. Use view_cart before edits. Never place an order without an independent later user consent event."})
@@ -1007,15 +1024,15 @@ async def run_selective(tools, inference, model, trace, profile, ledger, user_te
     direct_operations = {"clarify", "track", "cancel", "explore", "view_cart", "clear", "remove", "replace", "set_quantity", "checkout"}
     if intent.operation in direct_operations:
         trace.event("selective_route", route="direct", reason=intent.operation)
-        return await deterministic_execute(tools, ledger, intent, "structured", trace)
+        return await deterministic_execute(tools, ledger, intent, "structured", trace, user_text)
     if len(intent.requested_items) > 1 or (intent.basket_size or 0) > 1:
         trace.event("selective_route", route="basket", reason="multiple_requested_items")
         return await execute_basket(tools, ledger, intent, trace)
     if intent.dish_preference:
         trace.event("selective_route", route="structured", reason="named_dish")
-        return await deterministic_execute(tools, ledger, intent, "structured", trace)
+        return await deterministic_execute(tools, ledger, intent, "structured", trace, user_text)
     trace.event("selective_route", route="structured", reason="single_candidate_path")
-    result = await deterministic_execute(tools, ledger, intent, "structured", trace)
+    result = await deterministic_execute(tools, ledger, intent, "structured", trace, user_text)
     if result.get("code") in ("SEARCH_BUDGET_EXHAUSTED", "SEARCH_EXHAUSTED", "TOOL_TRANSPORT_FAILURE"):
         trace.event("selective_route", route="adaptive_recovery", reason=result["code"])
         return await run_adaptive(tools, inference, model, trace, profile, ledger, user_text, intent)
