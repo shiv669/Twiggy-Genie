@@ -231,6 +231,17 @@ $migrationLog = aws lightsail get-container-log --region $region --service-name 
 if ($migrationLog -notmatch 'RELEASE_DATABASE_OK restaurants=120 dishes=3000 runtime_auth=ok old_auth=rejected old_sessions=0') {
     throw 'Release migration and credential-rotation evidence was not observed in the API container log'
 }
+# Revoke the bootstrap credential before attempting the clean rollout. If the
+# later deployment fails, its active staged version cannot retain valid master access.
+try {
+    & (Join-Path $PSScriptRoot 'rotate-bootstrap-password.ps1')
+    if ($LASTEXITCODE -ne 0) { throw 'Bootstrap rotation returned a failure status' }
+} catch {
+    # The rotation script persists its pending secret and operation ID, so a
+    # second invocation resumes safely when the first failed after submission.
+    & (Join-Path $PSScriptRoot 'rotate-bootstrap-password.ps1')
+    if ($LASTEXITCODE -ne 0) { throw 'Bootstrap rotation could not be verified; rerun the rotation script before continuing' }
+}
 $cleanApplication = $application.Clone()
 $cleanApplication.Remove('MIGRATION_DATABASE_URL')
 $cleanApplication.Remove('TWIGGY_APP_PASSWORD')
@@ -264,8 +275,6 @@ $secrets.Remove('pendingApp')
 $savedPath = Join-Path $PSScriptRoot ('.secrets.saved.' + [guid]::NewGuid().ToString('N') + '.clixml')
 try { $secrets | Export-Clixml -LiteralPath $savedPath; Move-Item -LiteralPath $savedPath -Destination $secretFile -Force }
 finally { Remove-Item -LiteralPath $savedPath -ErrorAction SilentlyContinue }
-& (Join-Path $PSScriptRoot 'rotate-bootstrap-password.ps1')
-if ($LASTEXITCODE -ne 0) { throw 'The post-release master credential rotation failed' }
 $active = aws lightsail get-container-service-deployments --region $region --service-name $serviceName --query 'sort_by(deployments,&version)[-1].version' --output text
 if ($LASTEXITCODE -ne 0) { throw 'Deployment is ready but its version could not be recorded' }
 $previousVersion = $null
