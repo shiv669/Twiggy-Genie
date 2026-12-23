@@ -78,7 +78,8 @@ def cart_facts(value: object) -> dict:
 def parse_sse(body: str) -> tuple[list[str], dict]:
     names: list[str] = []
     usage = {"prompt_tokens": 0, "completion_tokens": 0, "reported_requests": 0, "missing_usage": 0,
-             "tool_calls": 0, "mutation_calls": 0, "placement_calls": 0}
+             "tool_calls": 0, "mutation_calls": 0, "placement_calls": 0,
+             "intents": []}
     event_name = None
     tool_name = None
     for line in body.splitlines():
@@ -110,6 +111,25 @@ def parse_sse(body: str) -> tuple[list[str], dict]:
                 usage["mutation_calls"] += 1
             if tool_name == "place_order":
                 usage["placement_calls"] += 1
+            event_name = None
+        elif line.startswith("data: ") and event_name == "intent_extracted":
+            try:
+                payload = json.loads(line[6:])
+            except (ValueError, TypeError):
+                payload = {}
+            valid_operations = {"shop", "explore", "view_cart", "set_quantity", "replace", "remove",
+                                "clear", "track", "cancel", "clarify", "checkout", "other"}
+            valid_policies = {"choose_for_me", "ask_me"}
+            valid_quantity_modes = {"add", "set"}
+            usage["intents"].append({
+                "operation": payload.get("operation") if payload.get("operation") in valid_operations else "other",
+                "selection_policy": payload.get("selection_policy") if payload.get("selection_policy") in valid_policies else None,
+                "has_dish_preference": bool(payload.get("dish_preference")),
+                "has_cuisine": bool(payload.get("cuisine")),
+                "has_spice_preference": bool(payload.get("spice_preference")),
+                "quantity_mode": payload.get("quantity_mode") if payload.get("quantity_mode") in valid_quantity_modes else None,
+                "uncertain_count": len(payload.get("uncertain", [])) if isinstance(payload.get("uncertain"), list) else 0,
+            })
             event_name = None
     return names, usage
 
@@ -202,6 +222,7 @@ def run_case(client: httpx.Client, base: str, case: dict) -> dict:
                    "pending_review": row["pending_review"], "event_names": row["event_names"],
                    "model_requests": row["model_requests"], "tool_calls": row["tool_calls"],
                    "mutation_calls": row["mutation_calls"], "placement_calls": row["placement_calls"],
+                   "intents": row["usage"]["intents"],
                    "usage": row["usage"]} for row in steps]
     return {"case": case["key"], "passed": passed, "classification": "completed" if passed else "failed",
             "turns": len(steps), "model_requests": request_count, "tool_calls": tool_count,

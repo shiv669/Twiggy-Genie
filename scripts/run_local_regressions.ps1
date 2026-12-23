@@ -1,4 +1,4 @@
-param([int]$ApiPort = 3001, [int]$DbPort = 55432, [switch]$GenieAcceptance, [switch]$GenieOnly, [switch]$GenieRestart, [switch]$GenieFault, [switch]$GenieReceiptFault, [switch]$WebAcceptance, [switch]$WebFaultAcceptance, [switch]$OfficialEval, [switch]$AdversarialEval, [switch]$GenieHoldout, [switch]$FeatureAcceptance, [switch]$GroupAcceptance, [switch]$McpAppsAcceptance, [switch]$Phase8BGeneralization, [switch]$CloudflareReleaseEval, [switch]$CloudflareReleaseFailuresOnly, [ValidateSet('development', 'unseen_holdout')][string[]]$Phase8BPartitions = @('development', 'unseen_holdout'), [string[]]$GenieHoldoutScenario, [string]$GenieHoldoutOutput = 'results/phase7-genie-holdout.json', [string]$CasesFile, [string]$Partition = 'all', [int[]]$OfficialCases)
+param([int]$ApiPort = 3001, [int]$DbPort = 55432, [switch]$GenieAcceptance, [switch]$GenieOnly, [switch]$GenieRestart, [switch]$GenieFault, [switch]$GenieReceiptFault, [switch]$WebAcceptance, [switch]$WebFaultAcceptance, [switch]$OfficialEval, [switch]$AdversarialEval, [switch]$GenieHoldout, [switch]$FeatureAcceptance, [switch]$GroupAcceptance, [switch]$McpAppsAcceptance, [switch]$Phase8BGeneralization, [switch]$CloudflareReleaseEval, [switch]$CloudflareReleaseFailuresOnly, [switch]$CloudflareReleaseQuantityOnly, [ValidateSet('development', 'unseen_holdout')][string[]]$Phase8BPartitions = @('development', 'unseen_holdout'), [string[]]$GenieHoldoutScenario, [string]$GenieHoldoutOutput = 'results/phase7-genie-holdout.json', [string]$CasesFile, [string]$Partition = 'all', [int[]]$OfficialCases)
 
 $ErrorActionPreference = 'Stop'
 $repo = Split-Path -Parent $PSScriptRoot
@@ -102,6 +102,7 @@ try {
         Write-Output 'RUN sanitized Cloudflare release evaluator through the isolated authenticated API'
         $caseArguments = @('--case', 'simple_choice', '--case', 'constraints_and_allergy', '--case', 'quantity_followup', '--case', 'substitution', '--case', 'ambiguity', '--case', 'checkout_gate', '--case', 'fresh_read_only', '--case', 'fresh_hinglish')
         if ($CloudflareReleaseFailuresOnly) { $caseArguments = @('--case', 'constraints_and_allergy', '--case', 'quantity_followup', '--case', 'substitution') }
+        if ($CloudflareReleaseQuantityOnly) { $caseArguments = @('--case', 'quantity_followup') }
         & $python 'scripts/cloudflare_release_eval.py' '--base' "http://127.0.0.1:$ApiPort" @caseArguments
         if ($LASTEXITCODE -ne 0) { throw 'Sanitized Cloudflare release evaluator failed to run' }
     }
