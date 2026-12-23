@@ -127,7 +127,7 @@ if (-not $image) {
     if ($LASTEXITCODE -ne 0) { throw 'Image push failed' }
     $image = Wait-ForImage "twiggy-genie-api.twiggy-$version."
 }
-$webImage = @($published.containerImages | Where-Object { $_.image -like "*:twiggy-genie-web.web-$version.*" } | Select-Object -First 1).image
+$webImage = @($published.containerImages | Where-Object { $_.image -like "*:twiggy-genie-api.web-$version.*" } | Select-Object -First 1).image
 if (-not $webImage) {
     Push-Location (Join-Path (Get-Location) 'web')
     try {
@@ -136,7 +136,7 @@ if (-not $webImage) {
     } finally { Pop-Location }
     & aws lightsail push-container-image --region $region --service-name $serviceName --label "web-$version" --image "twiggy-genie-web:$version" > $null
     if ($LASTEXITCODE -ne 0) { throw 'Web image push failed' }
-    $webImage = Wait-ForImage "twiggy-genie-web.web-$version."
+    $webImage = Wait-ForImage "twiggy-genie-api.web-$version."
 }
 $common = @{PORT='8000';TWIGGY_ENV='production';PGSSLROOTCERT='/app/certs/rds-ap-southeast-2.crt'}
 $masterEnv = $common.Clone()
