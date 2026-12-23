@@ -41,7 +41,7 @@ class InferenceFailure(Exception):
 
 class InferenceClient:
     def __init__(self, token, base=None, timeout=35.0, retries=1, max_requests=None,
-                 provider="nvidia", account_id=None):
+                 provider="nvidia", account_id=None, request_gate=None):
         self.provider = provider
         self.account_id = account_id
         self.catalog_base = None
@@ -57,6 +57,7 @@ class InferenceClient:
         self.retries = retries
         self.max_requests = max_requests
         self.request_count = 0
+        self.request_gate = request_gate
 
     def _headers(self, token):
         if self.provider == "gemini":
@@ -67,9 +68,12 @@ class InferenceClient:
         self.client.close()
 
     def _send(self, method, path, **kwargs):
+        budget_estimate = kwargs.pop("budget_estimate", 450)
         attempt = 0
         while True:
             try:
+                if method.upper() == "POST" and self.request_gate is not None:
+                    self.request_gate(self.provider, budget_estimate)
                 response = self.client.request(method, path, **kwargs)
             except (httpx.TimeoutException, httpx.TransportError):
                 if attempt >= self.retries:
@@ -137,11 +141,18 @@ class InferenceClient:
         if self.provider == "cloudflare":
             body.pop("reasoning_budget", None)
             body.setdefault("reasoning_effort", os.getenv("GENIE_REASONING_EFFORT", "low"))
-        return self._send("POST", "/chat/completions", json=body).json()
+        return self._send("POST", "/chat/completions", json=body,
+                          budget_estimate=self._estimate(messages, options)).json()
+
+    @staticmethod
+    def _estimate(messages, options):
+        from inference_budget import estimate_request_tokens
+        return estimate_request_tokens(messages, options)
 
     def _gemini_complete(self, model, messages, options):
         request = self._gemini_body(messages, options)
-        result = self._send("POST", f"/{model}:generateContent", json=request).json()
+        result = self._send("POST", f"/{model}:generateContent", json=request,
+                            budget_estimate=self._estimate(messages, options)).json()
         candidates = result.get("candidates", [])
         parts = candidates[0].get("content", {}).get("parts", []) if candidates else []
         text = "".join(part.get("text", "") for part in parts)
@@ -228,6 +239,8 @@ class InferenceClient:
         if self.provider == "gemini":
             body = self._gemini_body(messages, options)
             try:
+                if self.request_gate is not None:
+                    self.request_gate(self.provider, self._estimate(messages, options))
                 with self.client.stream("POST", f"/{model}:streamGenerateContent?alt=sse", json=body) as response:
                     if response.status_code >= 400:
                         raise InferenceFailure(response.status_code, "stream")
@@ -256,6 +269,8 @@ class InferenceClient:
         if self.provider == "cloudflare":
             body.pop("reasoning_budget", None)
             body.setdefault("reasoning_effort", os.getenv("GENIE_REASONING_EFFORT", "low"))
+        if self.request_gate is not None:
+            self.request_gate(self.provider, self._estimate(messages, options))
         with self.client.stream("POST", "/chat/completions", json=body) as response:
             if response.status_code >= 400:
                 raise InferenceFailure(response.status_code, "stream")
@@ -264,7 +279,8 @@ class InferenceClient:
                     yield line[6:]
 
 
-def configured_client(path=Path(".env"), timeout=35.0, retries=1, max_requests=None):
+def configured_client(path=Path(".env"), timeout=35.0, retries=1, max_requests=None,
+                      request_gate=None):
     provider = os.getenv("GENIE_PROVIDER", "groq").strip().lower()
     if provider not in PROVIDER_KEYS:
         raise RuntimeError("GENIE_PROVIDER is not supported")
@@ -281,7 +297,8 @@ def configured_client(path=Path(".env"), timeout=35.0, retries=1, max_requests=N
             account_id = local_credential("CLOUDFLARE_ACCOUNT_ID", path) if name == "cloudflare" else None
             base = PROVIDER_BASES[name]
             clients.append((name, model, InferenceClient(local_credential(PROVIDER_KEYS[name], path),
-                provider=name, base=base, account_id=account_id, timeout=timeout, retries=retries)))
+                provider=name, base=base, account_id=account_id, timeout=timeout, retries=retries,
+                request_gate=request_gate)))
         except RuntimeError:
             if (name, model) == routes[0]:
                 raise

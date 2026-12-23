@@ -62,11 +62,13 @@ try {
     )
     if ($GenieOnly -and -not ($GenieAcceptance -or $GenieFault -or $GenieReceiptFault -or $WebAcceptance -or $WebFaultAcceptance -or $OfficialEval -or $AdversarialEval -or $GenieHoldout -or $FeatureAcceptance -or $GroupAcceptance -or $McpAppsAcceptance -or $Phase8BGeneralization)) { throw '-GenieOnly requires an acceptance mode' }
     if ($GenieOnly) { $commands = @() }
+    $env:TWIGGY_INFERENCE_BUDGET_DB_TEST = '1'
     foreach ($arguments in $commands) {
         Write-Output ('RUN ' + ($arguments -join ' '))
         & $python @arguments
         if ($LASTEXITCODE -ne 0) { throw ('Regression command failed: ' + ($arguments -join ' ')) }
     }
+    Remove-Item Env:TWIGGY_INFERENCE_BUDGET_DB_TEST -ErrorAction SilentlyContinue
     if ($FeatureAcceptance) {
         Write-Output 'RUN scripts/phase8b_feature_acceptance.py'
         & $python scripts/phase8b_feature_acceptance.py

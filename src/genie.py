@@ -25,6 +25,7 @@ from twiggy.agent import Fact, Session, new_ledger, unwrap
 from twiggy.inference import InferenceClient, InferenceFailure, configured_client
 from context import recommendation_context
 from preferences import preference_memory
+from inference_budget import InferenceBudgetExhausted, reserve_daily_capacity
 
 
 router = APIRouter(prefix="/api/genie", tags=["genie"])
@@ -264,7 +265,8 @@ async def execute_message(user_id, token, conversation_id, turn_id, content):
         raise RuntimeError("INFERENCE_BUSY")
     try:
         inference = configured_client(path=Path(__file__).resolve().parents[1] / ".env",
-                                      timeout=25, retries=1, max_requests=MAX_MODEL_REQUESTS)
+                                      timeout=25, retries=1, max_requests=MAX_MODEL_REQUESTS,
+                                      request_gate=reserve_daily_capacity)
         try:
             async with Client(MCP_URL, mode="2026-07-28", auth=Bearer(token), read_timeout_seconds=45) as client:
                 session = Session.create(client, inference, MODEL, "selective", model_profile, str(turn_id))
@@ -416,7 +418,7 @@ def process_turn(user_id, token, conversation_id, turn_id, content):
             if isinstance(error, ExceptionGroup):
                 for nested in error.exceptions:
                     found = underlying(nested)
-                    if isinstance(found, (InferenceFailure, CommerceError)):
+                    if isinstance(found, (InferenceFailure, CommerceError, InferenceBudgetExhausted)):
                         return found
             return error
         cause = underlying(exc)
@@ -427,10 +429,14 @@ def process_turn(user_id, token, conversation_id, turn_id, content):
                 target.write(f"{type(exc).__name__} " + " > ".join(
                     f"{frame.name}:{frame.lineno}" for frame in frames) + "\n")
         code = cause.code if isinstance(cause, CommerceError) else (
+            "INFERENCE_DAILY_BUDGET_EXHAUSTED" if isinstance(cause, InferenceBudgetExhausted) else
             "PROVIDER_" + cause.category.upper() if isinstance(cause, InferenceFailure) else
             "INFERENCE_BUSY" if str(cause) == "INFERENCE_BUSY" else "TURN_EXECUTION_FAILED")
         terminal_turn(user_id, conversation_id, turn_id, "failed",
-                      {"code": code, "text": "This turn did not complete. Your cart was not assumed to change."})
+                      {"code": code, "text": (
+                          "Today's assistant capacity is exhausted. Your cart remains available through direct ordering tools."
+                          if code == "INFERENCE_DAILY_BUDGET_EXHAUSTED" else
+                          "This turn did not complete. Your cart was not assumed to change.")})
 
 
 @router.post("/conversations")

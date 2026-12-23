@@ -66,6 +66,8 @@ Preview secrets remain in process memory for at most ten minutes. PostgreSQL sto
 
 `docs/genie-api.md` defines the local frontend contract. The inference key remains local. NVIDIA's current public documentation describes developer hosted endpoints as prototyping access and does not establish this account's remaining quota or a production entitlement. The AWS deployment remains the prior commerce/MCP release.
 
+Inference routes share `twiggy/inference.py`, which isolates provider request conversion and only tries explicitly configured fallbacks after bounded transient failures. `src/inference_budget.py` reserves an atomic UTC-day request and approximate token allowance in PostgreSQL before each outbound POST, including retries. Defaults are 500 requests and 300,000 estimated tokens across all users and providers. Reservations are conservative and not refunded after failure. The existing per-user turn-rate limit and per-turn model-call cap also apply. Direct MCP calls are independent of inference capacity. A credential or successful model listing does not establish production eligibility.
+
 ## Local Next.js consumer application
 
 `web/` is a Next.js App Router, React and TypeScript client with a warm ivory/forest-green identity. Its server-side catch-all route stores the application bearer in a `HttpOnly`, `SameSite=Strict` cookie and proxies authenticated Genie requests. The browser never receives the bearer, checkout confirmation ID, inference key or a user-selected identity. Mutation requests must present the same Origin as the app host (or the configured `WEB_ORIGIN`).
