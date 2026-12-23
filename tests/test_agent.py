@@ -142,7 +142,7 @@ def test_recommendation_intent_explores_without_mutating_cart_or_previewing():
 
 def test_explicit_purchase_language_can_recover_other_intent_without_changing_recommendations():
     import asyncio
-    from twiggy.agent import explicit_purchase_action
+    from twiggy.agent import explicit_purchase_action, specific_selection_request
 
     profile = {"diet": "veg", "allergens": [], "city": "Bengaluru", "budget": 500}
     ledger = new_ledger(profile)
@@ -157,6 +157,14 @@ def test_explicit_purchase_language_can_recover_other_intent_without_changing_re
     assert explicit_purchase_action("Could you order a suitable meal?") is True
     assert explicit_purchase_action("Turn 1: order something spicy under 300") is True
     assert explicit_purchase_action("Turn 1: Help me pick something for dinner") is False
+    assert specific_selection_request(ConstraintUpdate(operation="other", cuisine="Chinese"),
+                                      "Find a Chinese meal under 300") is True
+    assert specific_selection_request(ConstraintUpdate(operation="other", cuisine="Chinese"),
+                                      "Help me pick a Chinese restaurant") is False
+    assert specific_selection_request(ConstraintUpdate(operation="other", dish_preference="Prawn curry"),
+                                      "I want prawn curry") is True
+    assert specific_selection_request(ConstraintUpdate(operation="other", quantity=2),
+                                      "Make it two") is False
 
 
 class FakeClient:

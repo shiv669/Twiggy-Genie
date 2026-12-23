@@ -273,6 +273,15 @@ def explicit_purchase_action(text):
         r"\bget\s+me\b|\bput\b.{0,40}\bin\s+(?:my\s+)?cart\b", clean))
 
 
+def specific_selection_request(intent, text):
+    text = re.split(r"(?:^|\n)(?:User )?Turn \d+:\s*", text or "")[-1].casefold()
+    if re.search(r"\b(?:recommend|suggest|help me pick|show me|what options)\b", text):
+        return False
+    return any((intent.diet, intent.allergens, intent.cuisine, intent.budget,
+                intent.max_eta_minutes, intent.dish_preference, intent.max_spice,
+                intent.spice_preference, intent.requested_items))
+
+
 def candidate_score(item, requirements):
     dish = item["dish"]
     requested = requirements.get("dish_preference")
@@ -683,10 +692,14 @@ async def deterministic_execute(tools, ledger, intent, strategy, trace, user_tex
     if intent.operation == "explore":
         return await search_candidates(tools, ledger, limit=30)
     if intent.operation == "other":
-        explicit_purchase = explicit_purchase_action(user_text)
+        specific_selection = specific_selection_request(intent, user_text)
+        explicit_purchase = explicit_purchase_action(user_text) or specific_selection
         trace.event("other_action_gate", explicit_purchase=explicit_purchase,
-                    selection_policy=intent.selection_policy)
-        if intent.selection_policy == "choose_for_me" and explicit_purchase:
+                    selection_policy=intent.selection_policy, specific_selection=specific_selection)
+        if intent.selection_policy == "ask_me" or (intent.quantity is not None and not specific_selection):
+            return {"ok": True, "code": "CLARIFICATION_REQUIRED",
+                    "data": {"question": "Which dish or kind of meal should I use?"}}
+        if explicit_purchase:
             intent.operation = "shop"
         else:
             return await search_candidates(tools, ledger, limit=30)
