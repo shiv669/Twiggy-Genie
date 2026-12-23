@@ -993,6 +993,8 @@ async def deterministic_execute(tools, ledger, intent, strategy, trace, user_tex
     records, searched, exhausted = [], None, False
     wanted = intent.dish_preference or ledger.value("dish_preference") or ""
     normalized_words = set(re.findall(r"[a-z]+", normalize_request(user_text).text))
+    delegated_choice = (intent.selection_policy == "choose_for_me" and
+                        not intent.dish_preference and not intent.requested_items)
     mention_mode = not wanted and bool(normalized_words - {
         "a", "an", "the", "and", "or", "to", "for", "me", "my", "please", "find", "want",
         "get", "give", "show", "add", "place", "cart", "one", "another", "exactly", "something", "anything",
@@ -1002,10 +1004,13 @@ async def deterministic_execute(tools, ledger, intent, strategy, trace, user_tex
         "free", "of", "spicy", "hot", "mild", "medium", "less", "more", "minutes", "minute", "mins",
         "min", "delivery", "eta", "tasty", "good", "nice", "great", "best", "any", "would", "could", "fit",
         "fit", "fits", "that", "profile"})
+    delegated_candidates = []
     for page in range(30 if mention_mode else 5):
         searched = await search_candidates(tools, ledger, limit=100, offset=page * 100)
         payload = unwrap(searched) or {}
         page_rows = payload.get("items", [])
+        if delegated_choice:
+            delegated_candidates.extend(page_rows)
         if wanted:
             records.extend(row for row in page_rows if dish_name_matches(wanted, row["dish"]["name"]))
         elif mention_mode:
@@ -1015,6 +1020,8 @@ async def deterministic_execute(tools, ledger, intent, strategy, trace, user_tex
         exhausted = bool(payload.get("has_more"))
         if records or not exhausted:
             break
+    if not records and delegated_choice:
+        records = delegated_candidates
     if not records:
         if mention_mode and not exhausted:
             return {"ok": False, "code": "NO_MATCHING_DISH", "next_action": "offer_valid_alternative"}

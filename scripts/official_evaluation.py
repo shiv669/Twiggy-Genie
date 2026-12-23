@@ -66,10 +66,11 @@ def usage_from(events):
     model_events = [row["payload"].get("usage", {}) for row in events if row["name"] == "model_complete"]
     available = [value for value in model_events if value.get("available")]
     return {"model_requests": sum(row["name"] == "model_started" for row in events),
+            "provider_completed_responses": len(model_events),
             "prompt_tokens": sum(item["prompt_tokens"] for item in available),
             "completion_tokens": sum(item["completion_tokens"] for item in available),
             "reasoning_tokens_reported_subset": sum(item.get("reasoning_tokens", 0) for item in available),
-            "usage_available_requests": len(available),
+            "usage_available_responses": len(available),
             "usage_missing_requests": len(model_events) - len(available)}
 
 
@@ -323,7 +324,8 @@ def summarize(records, unattempted):
     latencies = [row["metrics"].get("latency_seconds") for row in records
                  if row.get("metrics", {}).get("latency_seconds") is not None]
     available = [row for row in records if row.get("metrics", {}).get("usage_missing_requests", 1) == 0]
-    all_usage_complete = len(available) == len(records) and bool(records)
+    response_total = sum(row.get("metrics", {}).get("provider_completed_responses", 0) for row in records)
+    all_usage_complete = len(available) == len(records) and response_total > 0
     completed = [row for row in records if "checks" in row]
     return {"attempted": len(records), "unattempted": unattempted,
             "official_expected_successes": sum(row["checks"]["official_expected_success"] for row in completed),
@@ -337,6 +339,9 @@ def summarize(records, unattempted):
             "latency_median_seconds": round(statistics.median(latencies), 3) if latencies else None,
             "latency_p95_seconds": p95(latencies),
             "model_requests": sum(row["metrics"]["model_requests"] for row in records),
+            "provider_completed_responses": response_total,
+            "daily_budget_blocked_attempts": sum(row.get("actual", {}).get("code") ==
+                                                  "INFERENCE_DAILY_BUDGET_EXHAUSTED" for row in records),
             "usage_missing_requests": sum(row["metrics"]["usage_missing_requests"] for row in records),
             "prompt_tokens": sum(row["metrics"]["prompt_tokens"] for row in records) if all_usage_complete else None,
             "completion_tokens": sum(row["metrics"]["completion_tokens"] for row in records) if all_usage_complete else None,

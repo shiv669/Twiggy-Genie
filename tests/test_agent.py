@@ -438,6 +438,17 @@ def test_read_only_comparisons_block_model_selected_cart_mutations():
                    for name, _ in tools.calls)
 
 
+def test_delegated_meal_category_uses_eligible_catalogue_candidates():
+    import asyncio
+    tools = StubTools({"items": [], "restaurant": None, "revision": 0})
+    ledger = new_ledger({"diet": "veg", "allergens": ["dairy"], "city": "Bengaluru", "budget": 350})
+    intent = ConstraintUpdate(operation="shop", selection_policy="choose_for_me")
+    asyncio.run(deterministic_execute(tools, ledger, intent, "structured",
+                                      Trace("structured", "delegated-choice"),
+                                      "a vegetarian dinner without dairy under 350"))
+    assert any(name == "add_to_cart" for name, _ in tools.calls)
+
+
 def test_model_clarification_cannot_override_unambiguous_quantity_followup():
     import asyncio
     from twiggy.agent import ConstraintUpdate
