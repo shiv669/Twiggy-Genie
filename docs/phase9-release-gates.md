@@ -30,9 +30,13 @@ The master-password update for the existing private Twiggy database completed as
 
 The latest local full regression after adding the Cloudflare neuron column/grant passed 114 tests with one skip, 200 independent catalogue comparisons with zero mismatch, 86 MCP acceptance checks, and the existing MCP security checks. Both local API and web Docker images built; Next.js typecheck, lint, production build, and the same-origin MCP proxy contract passed. These checks do not constitute public acceptance.
 
+The release-container acceptance then exercised the new API entrypoint and Next.js proxy with disposable PostgreSQL. It migrated and seeded the database, rotated the runtime role, verified new login, rejected the old password, and terminated the old role sessions. Through the web container, `/ready` succeeded, the evaluation-token path returned a bearer, and the official MCP client discovered all eight tools and completed authenticated search over Streamable HTTP.
+
+This test exposed a real integration defect: the Next.js `/mcp` proxy dropped `Mcp-Method` and `Mcp-Name`, which the selected MCP 2026 protocol checks against the JSON-RPC body. The proxy now preserves both and allows them in exact-origin preflight. The release runbook also replaces container-local `localhost` with Lightsail's documented private service DNS form. This was verified with a matching local Docker network alias; actual AWS private-service DNS remains unverified until deployment.
+
 ## Operator actions to unblock release
 
-1. Rotate the Lightsail PostgreSQL master and application-role credentials, update the active Twiggy deployment, and verify old credentials fail. Supply no secret values to chat or Git.
-2. Confirm an existing provider contract/entitlement permits serving public consumer inference through 2027-01-31 with a known no-billing limit, or authorize a suitable paid plan. Do not activate unverified fallback routes.
-3. Provide an approved commercial-capable frontend hosting account or approve another existing hosting arrangement supporting the authenticated proxy and SSE. Vercel Hobby is not eligible for this consumer service.
-4. Confirm access to the public GitHub repository/account if the existing remote cannot publish the verified release branch.
+1. Rotate the exposed provider credentials in their consoles and update only the ignored root `.env`. Do not share values. The Lightsail master-password rotation is complete; production application-role rotation and migrations will run during the approved release deployment.
+2. Cloudflare Workers Free usage is authorized for this service, but the exposed credential must be rotated before further use. The tested model configuration also has unresolved agent failures, so public inference remains disabled pending corrected focused regressions.
+3. The existing Lightsail container can package the API and Next.js proxy together without new infrastructure. Actual AWS private service routing and full deployment remain unverified.
+4. The public repository is accessible. Push the release branch after credential and inference gates pass.

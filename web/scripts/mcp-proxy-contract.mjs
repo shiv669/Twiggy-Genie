@@ -113,6 +113,7 @@ try {
       "content-type": "application/json",
       origin: "https://client.example",
       "mcp-protocol-version": "2025-11-25",
+      "mcp-method": "initialize",
       "mcp-session-id": "prior-session",
       "last-event-id": "event-7",
     },
@@ -130,6 +131,7 @@ try {
     ["content-type", "application/json"],
     ["origin", "https://client.example"],
     ["mcp-protocol-version", "2025-11-25"],
+    ["mcp-method", "initialize"],
     ["mcp-session-id", "prior-session"],
     ["last-event-id", "event-7"],
   ]) assert.equal(captured.headers[name], value, `${name} preserved upstream`);
@@ -141,6 +143,7 @@ try {
       accept: "application/json, text/event-stream",
       "content-type": "application/json",
       "mcp-protocol-version": "2026-07-28",
+      "mcp-method": "initialize",
     },
     body,
   });
@@ -152,11 +155,13 @@ try {
     headers: {
       origin: "https://client.example",
       "access-control-request-method": "POST",
-      "access-control-request-headers": "authorization,mcp-session-id",
+      "access-control-request-headers": "authorization,mcp-method,mcp-name,mcp-session-id",
     },
   });
   assert.equal(preflight.status, 204);
   assert.equal(preflight.headers.get("access-control-allow-origin"), "https://client.example");
+  assert.match(preflight.headers.get("access-control-allow-headers"), /MCP-Method/i);
+  assert.match(preflight.headers.get("access-control-allow-headers"), /MCP-Name/i);
   const deniedOrigin = await fetch(`${origin}/mcp`, { method: "OPTIONS", headers: { origin: "https://unlisted.example" } });
   assert.equal(deniedOrigin.status, 403, "unlisted browser origins are rejected");
 

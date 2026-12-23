@@ -10,6 +10,8 @@ const requestHeaders = [
   "content-type",
   "last-event-id",
   "mcp-protocol-version",
+  "mcp-method",
+  "mcp-name",
   "mcp-session-id",
   "origin",
 ];
@@ -33,7 +35,7 @@ function corsHeaders(origin: string | null) {
   if (!allowedOrigins.includes(origin)) return null;
   headers.set("access-control-allow-origin", origin);
   headers.set("access-control-allow-methods", "GET, POST, DELETE, OPTIONS");
-  headers.set("access-control-allow-headers", "Accept, Authorization, Content-Type, Last-Event-ID, MCP-Protocol-Version, MCP-Session-Id");
+  headers.set("access-control-allow-headers", "Accept, Authorization, Content-Type, Last-Event-ID, MCP-Protocol-Version, MCP-Method, MCP-Name, MCP-Session-Id");
   headers.set("access-control-expose-headers", "Last-Event-ID, MCP-Protocol-Version, MCP-Session-Id");
   headers.set("vary", "Origin");
   return headers;
