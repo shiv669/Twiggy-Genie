@@ -59,7 +59,7 @@ export function GenieApp({ profile, onLogout, onProfileUpdate }: { profile: Prof
 
   useEffect(() => {
     const orderId = order?.order_id;
-    if (!orderId || ["DELIVERED", "CANCELLED"].includes(order.status)) return;
+    if (!orderId) return;
     const controller = new AbortController(); let stopped = false; let cursor = "";
     void (async () => {
       for (let attempt = 0; attempt < 3 && !stopped; attempt++) {
@@ -79,7 +79,7 @@ export function GenieApp({ profile, onLogout, onProfileUpdate }: { profile: Prof
               const update = JSON.parse(data) as { order_id: string; status: string; created_at: string; cancelled: boolean };
               if (update.order_id !== orderId) continue;
               setOrderLive(true);
-              setOrder(current => !current || current.order_id !== orderId || current.status === update.status ? current : { ...current, status: update.status, history: [...current.history, { status: update.status, at: update.created_at }] });
+              setOrder(current => !current || current.order_id !== orderId || current.status === update.status ? current : { ...current, status: update.status, history: [...(current.history ?? []), { status: update.status, at: update.created_at }] });
               if (update.cancelled || update.status === "DELIVERED") { stopped = true; setOrderLive(false); }
             }
           }
@@ -88,7 +88,7 @@ export function GenieApp({ profile, onLogout, onProfileUpdate }: { profile: Prof
       }
     })();
     return () => { stopped = true; setOrderLive(false); controller.abort(); };
-  }, [order?.order_id, order?.status]);
+  }, [order?.order_id]);
 
   function beginVoice() {
     const target = window as Window & { SpeechRecognition?: RecognitionCtor; webkitSpeechRecognition?: RecognitionCtor };
