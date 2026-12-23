@@ -297,6 +297,49 @@ def asks_for_recommendations(text):
                           text.casefold()))
 
 
+def explicitly_read_only(text):
+    """Protect comparison turns from accidental tool-selected cart edits."""
+    latest = re.split(r"(?:^|\n)(?:User )?Turn \d+:\s*", text or "")[-1]
+    normalized = normalize_request(latest).text
+    raw = latest.casefold()
+    compare = re.search(r"\b(?:compare|comparison|versus|vs|which is|which one|would both|price difference|cost difference|alternatives?)\b", normalized)
+    no_change = re.search(r"\b(?:only|just)\s+(?:compare|browse|look|check|explore)\b|"
+                          r"\b(?:do not|don't|dont|never|not)\b.{0,48}\b(?:add|order|buy|purchase|cart)\b|"
+                          r"\b(?:add|order|buy|purchase|cart)\b.{0,48}\b(?:do not|don't|dont|never|not)\b|"
+                          r"\b(?:add|order|buy|purchase)\b.{0,40}\b(?:do not|don't|dont|not|mat|nahi|nahin)\b|"
+                          r"\bwithout\s+(?:changing|updating|editing)\s+(?:the\s+)?cart\b", normalized)
+    # Preserve native Hindi negation order (verb followed by mat/nahi).
+    raw_no_change = re.search(r"\b(?:add|order|buy|cart)\b.{0,36}\b(?:mat|nahi|nahin|nhi)\b", raw)
+    return bool(compare or no_change or raw_no_change)
+
+
+async def apply_quantity_followup(tools, ledger, intent, facts, trace):
+    if facts.quantity is None or facts.quantity_mode is None:
+        return None
+    current = unwrap(await tools.call("view_cart")) or {}
+    items = current.get("items", [])
+    if not items:
+        return None
+    named = intent.target_dish_preference or intent.dish_preference
+    selected = None
+    if named:
+        matches = [row for row in items if dish_name_matches(named, row.get("dish_name", ""))]
+        if len(matches) == 1:
+            selected = matches[0]
+    elif len(items) == 1:
+        selected = items[0]
+    if selected is None:
+        trace.event("quantity_target_unresolved", cart_item_count=len(items))
+        return {"ok": True, "code": "CLARIFICATION_REQUIRED",
+                "data": {"question": "Which cart item should I change the quantity for?"}}
+    revision = current.get("revision")
+    ledger.cart_revision = revision
+    action = "set" if facts.quantity_mode == "set" else "add"
+    trace.event("quantity_followup_resolved", mode=action, cart_revision=revision)
+    return await tools.call("add_to_cart", {"action": action, "dish_id": selected["dish_id"],
+        "quantity": facts.quantity, "expected_revision": revision, **spending_arg(ledger)})
+
+
 def dish_name_matches(preference, name):
     query = re.sub(r"[^a-z0-9]+", " ", (preference or "").casefold()).split()
     dish = re.sub(r"[^a-z0-9]+", " ", (name or "").casefold())
@@ -721,6 +764,17 @@ def merge_language_facts(intent: ConstraintUpdate, facts):
 
 
 async def deterministic_execute(tools, ledger, intent, strategy, trace, user_text=""):
+    if explicitly_read_only(user_text):
+        trace.event("read_only_execution_gate", operation=intent.operation)
+        return await search_candidates(tools, ledger, limit=30)
+    quantity_facts = normalize_request(user_text)
+    quantity, quantity_mode = intent.quantity or quantity_facts.quantity, intent.quantity_mode or quantity_facts.quantity_mode
+    if intent.operation in ("clarify", "shop", "other") and quantity is not None and quantity_mode is not None:
+        quantity_facts = quantity_facts.__class__(quantity_facts.text, quantity=quantity,
+                                                   quantity_mode=quantity_mode)
+        outcome = await apply_quantity_followup(tools, ledger, intent, quantity_facts, trace)
+        if outcome is not None:
+            return outcome
     if intent.operation == "clarify":
         return {"ok": True, "code": "CLARIFICATION_REQUIRED", "data": {"question": intent.clarification or "Which dish or cuisine do you prefer?"}}
     if intent.operation == "track" and intent.order_id:
@@ -951,7 +1005,12 @@ async def run_structured(tools, inference, model, trace, profile, ledger, user_t
     intent = extract_intent(inference, model, trace, profile, ledger, user_text)
     if not intent:
         return {"ok": False, "code": "MODEL_OUTPUT_INVALID", "next_action": "ask_user_to_rephrase"}
+    facts = normalize_request(user_text)
     ledger.update(intent)
+    if intent.operation in ("clarify", "other", "shop", "set_quantity") and not explicitly_read_only(user_text):
+        resolved = await apply_quantity_followup(tools, ledger, intent, facts, trace)
+        if resolved is not None:
+            return resolved
     trace.event("intent_extracted", operation=intent.operation, selection_policy=intent.selection_policy,
                 uncertain=intent.uncertain,
                 dish_preference=intent.dish_preference, cuisine=intent.cuisine,
@@ -960,6 +1019,9 @@ async def run_structured(tools, inference, model, trace, profile, ledger, user_t
 
 
 async def run_adaptive(tools, inference, model, trace, profile, ledger, user_text, prepared_intent=None):
+    if explicitly_read_only(user_text):
+        trace.event("read_only_execution_gate", route="adaptive")
+        return await search_candidates(tools, ledger, limit=30)
     observations = []
     prior_paths = []
     intent = prepared_intent or extract_intent(inference, model, trace, profile, ledger, user_text)
@@ -1076,6 +1138,9 @@ async def run_adaptive(tools, inference, model, trace, profile, ledger, user_tex
 
 
 async def run_selective(tools, inference, model, trace, profile, ledger, user_text):
+    if explicitly_read_only(user_text):
+        trace.event("read_only_execution_gate", route="selective")
+        return await search_candidates(tools, ledger, limit=30)
     intent = extract_intent(inference, model, trace, profile, ledger, user_text)
     if intent is None:
         return {"ok": False, "code": "MODEL_OUTPUT_INVALID"}
@@ -1102,6 +1167,9 @@ async def run_selective(tools, inference, model, trace, profile, ledger, user_te
 
 
 async def run_autonomous(tools, inference, model, trace, profile, ledger, user_text, max_rounds=5):
+    if explicitly_read_only(user_text):
+        trace.event("read_only_execution_gate", route="autonomous")
+        return await search_candidates(tools, ledger, limit=30)
     listing = await tools.client.list_tools()
     tool_defs = [{"type": "function", "function": {"name": t.name, "description": t.description,
                    "parameters": t.input_schema}} for t in listing.tools]

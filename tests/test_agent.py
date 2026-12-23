@@ -4,7 +4,8 @@ from types import SimpleNamespace
 
 from twiggy.agent import (ConstraintLedger, ConstraintUpdate, Fact, MCPTools, Trace,
                            compact_observation, compact_tool_result, deterministic_execute,
-                           dish_name_matches, explore_baskets, extract_intent, new_ledger, run_adaptive)
+                           dish_name_matches, explore_baskets, extract_intent, new_ledger, run_adaptive,
+                           explicitly_read_only)
 
 
 def item(dish_id, restaurant, price, eta, rating):
@@ -279,6 +280,44 @@ def test_ambiguous_quantity_leaves_existing_cart_untouched():
                          ConstraintUpdate(operation="shop", quantity=2), "structured", Trace("structured", "quantity")))
     assert result["code"] == "CLARIFICATION_REQUIRED"
     assert all(name != "add_to_cart" for name, _ in tools.calls)
+
+
+def test_read_only_comparisons_block_model_selected_cart_mutations():
+    import asyncio
+    from twiggy.agent import ConstraintUpdate
+
+    for request in ("Compare these and tell me which is less spicy.",
+                    "Would both fit my budget? Do not add anything yet.",
+                    "Compare dono, cart mein add mat karo."):
+        tools = StubTools({"items": [], "restaurant": None, "revision": 0})
+        ledger = new_ledger({"diet": "veg", "allergens": [], "city": "Pune", "budget": 500})
+        result = asyncio.run(deterministic_execute(tools, ledger,
+                             ConstraintUpdate(operation="shop", dish_preference="Paneer", quantity=2),
+                             "structured", Trace("structured", "read-only"), request))
+        assert result["ok"] and "search_restaurants" in [name for name, _ in tools.calls]
+        assert all(name not in {"add_to_cart", "preview_order", "place_order"}
+                   for name, _ in tools.calls)
+
+
+def test_model_clarification_cannot_override_unambiguous_quantity_followup():
+    import asyncio
+    from twiggy.agent import ConstraintUpdate
+    from twiggy.language import normalize_request
+
+    cart = {"items": [{"dish_id": "D1", "dish_name": "Paneer", "quantity": 1}],
+            "restaurant": {"id": "R1"}, "revision": 3}
+    for text in ("Make it two", "Ek ki jagah do kar do", "एक की जगह दो कर दो"):
+        facts = normalize_request(text)
+        assert (facts.quantity, facts.quantity_mode) == (2, "set")
+        tools = StubTools(cart)
+        ledger = new_ledger({"diet": "veg", "allergens": [], "city": "Pune", "budget": 500})
+        result = asyncio.run(deterministic_execute(tools, ledger,
+                             ConstraintUpdate(operation="clarify", quantity=None), "structured",
+                             Trace("structured", "quantity"), text))
+        assert result["ok"]
+        assert tools.calls[-1][0] == "add_to_cart"
+        assert tools.calls[-1][1]["action"] == "set"
+        assert tools.calls[-1][1]["quantity"] == 2
 
 
 class SwitchTools:

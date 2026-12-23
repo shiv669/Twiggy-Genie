@@ -19,6 +19,7 @@ class LanguageFacts:
 
 
 _PHRASES = (
+    (r"\bki\s+jagah\b", "instead of"),
     (r"\bke\s+andar\b", "under"),
     (r"\bke\s+neeche\b", "under"),
     (r"\bsau\b", "hundred"),
@@ -69,7 +70,7 @@ _DEVANAGARI_PHRASES = {
     "\u0936\u093e\u0915\u093e\u0939\u093e\u0930\u0940": "vegetarian", "\u0924\u0940\u0916\u093e": "spicy", "\u091a\u093e\u0939\u093f\u090f": "want",
     "\u0915\u0941\u091b": "something", "\u0915\u0947 \u0905\u0902\u0926\u0930": "under", "\u0915\u0947 \u0928\u0940\u091a\u0947": "under",
     "\u0924\u0915": "up to", "\u092e\u0942\u0902\u0917\u092b\u0932\u0940": "peanut", "\u092e\u0942\u0901\u0917\u092b\u0932\u0940": "peanut",
-    "\u0928\u0939\u0940\u0902": "not", "\u0915\u0930 \u0926\u094b": "set it", "\u092e\u093f\u0928\u091f": "minute", "\u092e\u0947\u0902": "in",
+    "\u0928\u0939\u0940\u0902": "not", "\u0915\u0930 \u0926\u094b": "set it", "\u0915\u0940 \u091c\u0917\u0939": "instead of", "\u092e\u093f\u0928\u091f": "minute", "\u092e\u0947\u0902": "in",
     "\u091c\u0948\u0928": "jain", "\u0930\u0941\u092a\u092f\u0947": "rupees",
 }
 
