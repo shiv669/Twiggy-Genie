@@ -3,7 +3,7 @@ import json
 import httpx
 import pytest
 
-from twiggy.inference import InferenceClient, InferenceFailure
+from twiggy.inference import InferenceClient, InferenceFailure, FallbackInferenceClient
 
 
 def stubbed(handler, retries=1):
@@ -72,3 +72,101 @@ def test_timeout_is_bounded(monkeypatch):
     with pytest.raises(InferenceFailure) as error:
         stubbed(timeout).models()
     assert error.value.category == "transport" and len(hits) == 2
+
+
+def test_openai_compatible_provider_drops_nvidia_only_reasoning_option():
+    def respond(request):
+        body = json.loads(request.content)
+        assert body["model"] == "candidate" and "reasoning_budget" not in body
+        return httpx.Response(200, json={"choices": [{"message": {"content": "ok"}}]})
+
+    client = stubbed(respond)
+    client.provider = "groq"
+    assert client.complete("candidate", [{"role": "user", "content": "hi"}],
+                           reasoning_budget=64)["choices"][0]["message"]["content"] == "ok"
+
+
+def test_gemini_response_and_usage_are_normalized():
+    def respond(request):
+        body = json.loads(request.content)
+        assert body["generationConfig"]["responseMimeType"] == "application/json"
+        assert request.url.path.endswith("/models/gemini-test:generateContent")
+        return httpx.Response(200, json={"candidates": [{"content": {"parts": [
+            {"text": '{"action":"read"}'}, {"functionCall": {"name": "lookup", "args": {"q": "x"}}}]},
+            "finishReason": "STOP"}], "usageMetadata": {"promptTokenCount": 11,
+            "candidatesTokenCount": 4, "totalTokenCount": 15}})
+
+    client = stubbed(respond)
+    client.provider = "gemini"
+    client.client = httpx.Client(base_url="https://example.invalid/v1beta",
+                                 headers={"x-goog-api-key": "test-only"},
+                                 transport=httpx.MockTransport(respond))
+    result = client.complete("models/gemini-test", [{"role": "user", "content": "hi"}],
+                             response_format={"type": "json_object"}, max_tokens=50)
+    assert result["choices"][0]["message"]["content"] == '{"action":"read"}'
+    assert result["choices"][0]["message"]["tool_calls"][0]["function"]["name"] == "lookup"
+    assert result["usage"]["prompt_tokens"] == 11
+
+
+def test_explicit_fallback_handles_quota_once():
+    class Route:
+        def __init__(self, fail): self.fail = fail
+        def complete(self, model, messages, **options):
+            if self.fail: raise InferenceFailure(429, "retry_exhausted")
+            return {"choices": [{"message": {"content": model}}]}
+        def close(self): pass
+
+    router = FallbackInferenceClient([("groq", "large", Route(True)),
+                                      ("groq", "small", Route(False))], max_requests=1)
+    result = router.complete("ignored", [{"role": "user", "content": "x"}])
+    assert result["choices"][0]["message"]["content"] == "small"
+    assert router.provider == "groq" and router.last_model == "small"
+    with pytest.raises(InferenceFailure) as error:
+        router.complete("ignored", [])
+    assert error.value.category == "model_request_budget"
+
+
+def test_explicit_fallback_does_not_mask_bad_primary_credential():
+    class Route:
+        def __init__(self, failure=None): self.failure = failure
+        def complete(self, model, messages, **options):
+            if self.failure: raise self.failure
+            return {"choices": []}
+        def close(self): pass
+
+    router = FallbackInferenceClient([("groq", "large", Route(InferenceFailure(401, "permanent"))),
+                                      ("gemini", "fallback", Route())])
+    with pytest.raises(InferenceFailure) as error:
+        router.complete("ignored", [])
+    assert error.value.status == 401
+    assert router.last_model == "large"
+
+
+def test_gemini_stream_translates_real_sse_chunks():
+    def respond(request):
+        assert request.url.path.endswith(":streamGenerateContent")
+        return httpx.Response(200, text='data: {"candidates":[{"content":{"parts":[{"text":"meal"}]}}]}\n\n')
+
+    client = stubbed(respond)
+    client.provider = "gemini"
+    client.client.close()
+    client.client = httpx.Client(base_url="https://example.invalid/v1beta",
+        headers={"x-goog-api-key": "test-only"}, transport=httpx.MockTransport(respond))
+    chunks = list(client.stream("models/gemini-test", [{"role": "user", "content": "go"}]))
+    assert json.loads(chunks[0])["choices"][0]["delta"]["content"] == "meal"
+
+
+def test_groq_stream_uses_groq_completion_parameters():
+    def respond(request):
+        body = json.loads(request.content)
+        assert body["stream"] is True
+        assert body["max_completion_tokens"] == 80
+        assert body["reasoning_effort"] == "low" and body["include_reasoning"] is False
+        assert "reasoning_budget" not in body and "max_tokens" not in body
+        return httpx.Response(200, text='data: {"choices":[{"delta":{"content":"ok"}}]}\n\ndata: [DONE]\n')
+
+    client = stubbed(respond)
+    client.provider = "groq"
+    chunks = list(client.stream("candidate", [{"role": "user", "content": "hi"}],
+                                max_tokens=80, reasoning_budget=64))
+    assert json.loads(chunks[0])["choices"][0]["delta"]["content"] == "ok"

@@ -17,7 +17,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from mcp_smoke import Bearer
 from twiggy.agent import Session, unwrap
-from twiggy.inference import InferenceClient, InferenceFailure, local_credential
+from twiggy.inference import InferenceClient, InferenceFailure, local_credential, PROVIDER_BASES, PROVIDER_KEYS
 
 
 LOCAL = "http://127.0.0.1:3014"
@@ -198,12 +198,14 @@ async def main():
     parser.add_argument("--strategies", nargs="+", choices=STRATEGIES, default=list(STRATEGIES))
     parser.add_argument("--scenario", nargs="+", choices=[x["id"] for x in SCENARIOS])
     parser.add_argument("--model", default=MODEL)
+    parser.add_argument("--provider", choices=tuple(PROVIDER_BASES), default="nvidia")
     parser.add_argument("--max-model-requests", type=int, default=80)
     args = parser.parse_args()
     selected = SCENARIOS[:3] if args.stage == "smoke" else SCENARIOS
     if args.scenario:
         selected = [x for x in selected if x["id"] in args.scenario]
-    inference = InferenceClient(local_credential(), timeout=40, retries=1,
+    inference = InferenceClient(local_credential(PROVIDER_KEYS[args.provider]),
+                                provider=args.provider, timeout=40, retries=1,
                                 max_requests=args.max_model_requests)
     try:
         available = {x["id"] for x in inference.models()}

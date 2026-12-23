@@ -556,7 +556,8 @@ def compact_tool_result(name, result, limit=8):
 
 def model_json(inference, model, trace, prompt, **opts):
     trace.model_requests += 1
-    trace.event("model_started", request_number=trace.model_requests)
+    trace.event("model_started", request_number=trace.model_requests,
+                provider=getattr(inference, "provider", "unknown"))
     trace.model_inputs.append({"message_bytes": len(json.dumps(prompt, ensure_ascii=False).encode("utf-8")),
                                "tool_schema_bytes": len(json.dumps(opts.get("tools", []), ensure_ascii=False).encode("utf-8"))})
     started = time.perf_counter()
@@ -583,7 +584,9 @@ def model_json(inference, model, trace, prompt, **opts):
         details = usage.get("completion_tokens_details") or {}
         if "reasoning_tokens" in details:
             usage_event["reasoning_tokens"] = details["reasoning_tokens"]
-    trace.event("model_complete", duration_seconds=latency, finish_reason=finish, usage=usage_event)
+    trace.event("model_complete", duration_seconds=latency, finish_reason=finish,
+                provider=getattr(inference, "provider", "unknown"),
+                model=getattr(inference, "last_model", model), usage=usage_event)
     if finish == "length":
         trace.truncations += 1
         trace.failures.append({"type": "model_output", "category": "token_truncation"})

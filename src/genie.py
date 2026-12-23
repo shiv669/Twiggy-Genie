@@ -22,14 +22,19 @@ from psycopg.types.json import Jsonb
 from commerce import CommerceError, authenticate, get_profile
 from db import connect
 from twiggy.agent import Fact, Session, new_ledger, unwrap
-from twiggy.inference import InferenceClient, InferenceFailure, local_credential
+from twiggy.inference import InferenceClient, InferenceFailure, configured_client
 from context import recommendation_context
 from preferences import preference_memory
 
 
 router = APIRouter(prefix="/api/genie", tags=["genie"])
 MCP_URL = os.getenv("GENIE_MCP_URL", "http://127.0.0.1:3001/mcp")
-MODEL = os.getenv("GENIE_MODEL", "nvidia/nemotron-3.5-super-vl-120b-a12b")
+MODEL = os.getenv("GENIE_MODEL", {
+    "nvidia": "nvidia/nemotron-3.5-super-vl-120b-a12b",
+    "groq": "openai/gpt-oss-120b",
+    "gemini": "models/gemini-3.5-flash-lite",
+    "openrouter": "prime-intellect/intellect-4:free",
+}.get(os.getenv("GENIE_PROVIDER", "groq").strip().lower(), "openai/gpt-oss-120b"))
 MAX_MESSAGE = min(2000, max(100, int(os.getenv("GENIE_MAX_MESSAGE", "1200"))))
 MAX_HISTORY = min(12, max(2, int(os.getenv("GENIE_HISTORY_TURNS", "8"))))
 MAX_MODEL_REQUESTS = min(8, max(1, int(os.getenv("GENIE_MODEL_REQUESTS", "3"))))
@@ -258,8 +263,8 @@ async def execute_message(user_id, token, conversation_id, turn_id, content):
     if not inference_slots.acquire(blocking=False):
         raise RuntimeError("INFERENCE_BUSY")
     try:
-        inference = InferenceClient(local_credential(path=Path(__file__).resolve().parents[1] / ".env"),
-                                    timeout=25, retries=1, max_requests=MAX_MODEL_REQUESTS)
+        inference = configured_client(path=Path(__file__).resolve().parents[1] / ".env",
+                                      timeout=25, retries=1, max_requests=MAX_MODEL_REQUESTS)
         try:
             async with Client(MCP_URL, mode="2026-07-28", auth=Bearer(token), read_timeout_seconds=45) as client:
                 session = Session.create(client, inference, MODEL, "selective", model_profile, str(turn_id))

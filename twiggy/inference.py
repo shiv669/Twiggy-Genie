@@ -1,4 +1,4 @@
-"""Minimal OpenAI-compatible hosted inference transport for offline experiments."""
+"""Bounded HTTP inference clients for configured hosted providers."""
 
 import json
 import os
@@ -9,7 +9,13 @@ from pathlib import Path
 import httpx
 
 
-API_BASE = "https://integrate.api.nvidia.com/v1"
+PROVIDER_BASES = {
+    "nvidia": "https://integrate.api.nvidia.com/v1",
+    "groq": "https://api.groq.com/openai/v1",
+    "gemini": "https://generativelanguage.googleapis.com/v1beta",
+    "openrouter": "https://openrouter.ai/api/v1",
+}
+PROVIDER_KEYS = {name: name.upper() + "_API" for name in PROVIDER_BASES}
 
 
 def local_credential(name="NVIDIA_API", path=Path(".env")):
@@ -31,12 +37,19 @@ class InferenceFailure(Exception):
 
 
 class InferenceClient:
-    def __init__(self, token, base=API_BASE, timeout=35.0, retries=1, max_requests=None):
-        self.client = httpx.Client(base_url=base, timeout=timeout,
-                                   headers={"Authorization": f"Bearer {token}"})
+    def __init__(self, token, base=None, timeout=35.0, retries=1, max_requests=None,
+                 provider="nvidia"):
+        self.provider = provider
+        self.client = httpx.Client(base_url=base or PROVIDER_BASES[provider], timeout=timeout,
+                                   headers=self._headers(token))
         self.retries = retries
         self.max_requests = max_requests
         self.request_count = 0
+
+    def _headers(self, token):
+        if self.provider == "gemini":
+            return {"x-goog-api-key": token, "Content-Type": "application/json"}
+        return {"Authorization": f"Bearer {token}", "Content-Type": "application/json"}
 
     def close(self):
         self.client.close()
@@ -60,14 +73,91 @@ class InferenceClient:
             time.sleep(min(2 ** attempt, 3) + random.Random(attempt).random() / 10)
 
     def models(self):
-        return self._send("GET", "/models").json()["data"]
+        payload = self._send("GET", "/models").json()
+        if self.provider == "gemini":
+            return [{"id": row["name"], **row} for row in payload.get("models", [])]
+        return payload["data"]
 
     def complete(self, model, messages, **options):
         if self.max_requests is not None and self.request_count >= self.max_requests:
             raise InferenceFailure(0, "model_request_budget")
         self.request_count += 1
+        if self.provider == "gemini":
+            return self._gemini_complete(model, messages, options)
         body = {"model": model, "messages": messages, **options}
+        if self.provider != "nvidia":
+            body.pop("reasoning_budget", None)
+        if self.provider == "groq":
+            if "max_tokens" in body:
+                body["max_completion_tokens"] = body.pop("max_tokens")
+            body.setdefault("reasoning_effort", os.getenv("GENIE_REASONING_EFFORT", "low"))
+            body.setdefault("include_reasoning", False)
         return self._send("POST", "/chat/completions", json=body).json()
+
+    def _gemini_complete(self, model, messages, options):
+        request = self._gemini_body(messages, options)
+        result = self._send("POST", f"/{model}:generateContent", json=request).json()
+        candidates = result.get("candidates", [])
+        parts = candidates[0].get("content", {}).get("parts", []) if candidates else []
+        text = "".join(part.get("text", "") for part in parts)
+        calls = [{"id": f"gemini-{index}", "type": "function", "function": {
+            "name": part["functionCall"]["name"], "arguments": json.dumps(part["functionCall"].get("args", {}))}}
+                 for index, part in enumerate(parts) if "functionCall" in part]
+        usage = result.get("usageMetadata")
+        normalized_usage = None
+        if usage:
+            normalized_usage = {"prompt_tokens": usage.get("promptTokenCount", 0),
+                                "completion_tokens": usage.get("candidatesTokenCount", 0),
+                                "total_tokens": usage.get("totalTokenCount", 0)}
+        finish = candidates[0].get("finishReason", "STOP").lower() if candidates else "error"
+        message = {"role": "assistant", "content": text}
+        if calls:
+            message["tool_calls"] = calls
+        return {"choices": [{"message": message,
+                             "finish_reason": "length" if finish == "max_tokens" else finish}],
+                "usage": normalized_usage}
+
+    def _gemini_body(self, messages, options):
+        system = "\n".join(row["content"] for row in messages if row.get("role") == "system")
+        contents = []
+        for row in messages:
+            role = row.get("role")
+            if role == "system":
+                continue
+            if role == "tool":
+                contents.append({"role": "user", "parts": [{"functionResponse": {
+                    "name": row.get("name", "tool"), "response": {"result": row.get("content", "")}}}]})
+            else:
+                parts = [{"text": str(row.get("content", "") or "") }]
+                for call in row.get("tool_calls", []):
+                    try:
+                        args = json.loads(call.get("function", {}).get("arguments", "{}"))
+                    except (TypeError, json.JSONDecodeError):
+                        args = {}
+                    parts.append({"functionCall": {"name": call.get("function", {}).get("name", ""),
+                                                    "args": args}})
+                contents.append({"role": "model" if role == "assistant" else "user", "parts": parts})
+        generation = {key: options[key] for key in ("temperature", "max_tokens", "top_p") if key in options}
+        if "max_tokens" in generation:
+            generation["maxOutputTokens"] = generation.pop("max_tokens")
+        response_format = options.get("response_format")
+        if response_format and response_format.get("type") == "json_object":
+            generation["responseMimeType"] = "application/json"
+        request = {"contents": contents, "generationConfig": generation}
+        declarations = [row.get("function", row) for row in options.get("tools", [])]
+        if declarations:
+            request["tools"] = [{"functionDeclarations": declarations}]
+            choice = options.get("tool_choice")
+            if isinstance(choice, dict):
+                choice = choice.get("function", {}).get("name")
+            mode = "ANY" if choice not in (None, "auto", "none") else "AUTO"
+            function_config = {"mode": mode}
+            if mode == "ANY" and isinstance(choice, str):
+                function_config["allowedFunctionNames"] = [choice]
+            request["toolConfig"] = {"functionCallingConfig": function_config}
+        if system:
+            request["systemInstruction"] = {"parts": [{"text": system}]}
+        return request
 
     def json_completion(self, model, messages, **options):
         """Return parsed data or fail closed after one format repair request."""
@@ -90,10 +180,105 @@ class InferenceClient:
         raise InferenceFailure(200, "malformed_json")
 
     def stream(self, model, messages, **options):
+        if self.provider == "gemini":
+            body = self._gemini_body(messages, options)
+            try:
+                with self.client.stream("POST", f"/{model}:streamGenerateContent?alt=sse", json=body) as response:
+                    if response.status_code >= 400:
+                        raise InferenceFailure(response.status_code, "stream")
+                    for line in response.iter_lines():
+                        if not line.startswith("data: "):
+                            continue
+                        try:
+                            packet = json.loads(line[6:])
+                            parts = packet.get("candidates", [{}])[0].get("content", {}).get("parts", [])
+                            text = "".join(part.get("text", "") for part in parts)
+                            if text:
+                                yield json.dumps({"choices": [{"delta": {"content": text}}]})
+                        except (ValueError, IndexError, KeyError, TypeError):
+                            continue
+            except httpx.TransportError:
+                raise InferenceFailure(0, "transport") from None
+            return
         body = {"model": model, "messages": messages, "stream": True, **options}
+        if self.provider != "nvidia":
+            body.pop("reasoning_budget", None)
+        if self.provider == "groq":
+            if "max_tokens" in body:
+                body["max_completion_tokens"] = body.pop("max_tokens")
+            body.setdefault("reasoning_effort", os.getenv("GENIE_REASONING_EFFORT", "low"))
+            body.setdefault("include_reasoning", False)
         with self.client.stream("POST", "/chat/completions", json=body) as response:
             if response.status_code >= 400:
                 raise InferenceFailure(response.status_code, "stream")
             for line in response.iter_lines():
                 if line.startswith("data: ") and line != "data: [DONE]":
                     yield line[6:]
+
+
+def configured_client(path=Path(".env"), timeout=35.0, retries=1, max_requests=None):
+    provider = os.getenv("GENIE_PROVIDER", "groq").strip().lower()
+    if provider not in PROVIDER_KEYS:
+        raise RuntimeError("GENIE_PROVIDER is not supported")
+    routes = [(provider, os.getenv("GENIE_MODEL", ""))]
+    default_fallbacks = "groq:openai/gpt-oss-20b" if provider == "groq" else ""
+    for item in filter(None, os.getenv("GENIE_FALLBACKS", default_fallbacks).split(";")):
+        name, marker, model = item.partition(":")
+        if not marker or name not in PROVIDER_KEYS or not model.strip():
+            raise RuntimeError("GENIE_FALLBACKS contains an invalid provider:model entry")
+        routes.append((name, model.strip()))
+    clients = []
+    for name, model in routes:
+        try:
+            clients.append((name, model, InferenceClient(local_credential(PROVIDER_KEYS[name], path),
+                provider=name, timeout=timeout, retries=retries)))
+        except RuntimeError:
+            if (name, model) == routes[0]:
+                raise
+    return FallbackInferenceClient(clients, max_requests=max_requests)
+
+
+class FallbackInferenceClient:
+    """Tries only explicitly configured routes after bounded transient failures."""
+    def __init__(self, routes, max_requests=None):
+        if not routes:
+            raise RuntimeError("No inference provider credential is configured")
+        self.routes = routes
+        self.max_requests = max_requests
+        self.request_count = 0
+        self.last_provider = routes[0][0]
+        self.last_model = routes[0][1]
+
+    @property
+    def provider(self):
+        return self.last_provider
+
+    def close(self):
+        for _, _, client in self.routes:
+            client.close()
+
+    def models(self):
+        return self.routes[0][2].models()
+
+    def complete(self, model, messages, **options):
+        if self.max_requests is not None and self.request_count >= self.max_requests:
+            raise InferenceFailure(0, "model_request_budget")
+        self.request_count += 1
+        last = None
+        for index, (provider, configured_model, client) in enumerate(self.routes):
+            current_model = configured_model or model
+            try:
+                answer = client.complete(current_model, messages, **options)
+                self.last_provider, self.last_model = provider, current_model
+                return answer
+            except InferenceFailure as exc:
+                last = exc
+                retryable = exc.status == 0 or exc.status in (429, 500, 502, 503, 504)
+                if not retryable or index + 1 == len(self.routes):
+                    raise
+        raise last
+
+    def stream(self, model, messages, **options):
+        provider, configured_model, client = self.routes[0]
+        self.last_provider, self.last_model = provider, configured_model or model
+        yield from client.stream(self.last_model, messages, **options)
