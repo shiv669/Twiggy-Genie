@@ -277,9 +277,23 @@ def specific_selection_request(intent, text):
     text = re.split(r"(?:^|\n)(?:User )?Turn \d+:\s*", text or "")[-1].casefold()
     if re.search(r"\b(?:recommend|suggest|help me pick|show me|what options)\b", text):
         return False
-    return any((intent.diet, intent.allergens, intent.cuisine, intent.budget,
-                intent.max_eta_minutes, intent.dish_preference, intent.max_spice,
-                intent.spice_preference, intent.requested_items))
+    if intent.dish_preference or intent.requested_items:
+        return True
+    return bool(
+        (intent.cuisine and intent.cuisine.casefold() in text)
+        or (intent.budget is not None and re.search(r"(?:₹|rs\.?\s*|rupees?\s*)\s*\d|\b(?:under|below|less than|budget)\s*\d", text))
+        or (intent.diet and re.search(r"\b(?:vegetarian|vegan|jain|eggetarian|non[- ]?veg)\b", text))
+        or (intent.allergens and re.search(r"\b(?:allerg\w*|without|no\s+\w+|free\s+of)\b", text))
+        or (intent.max_eta_minutes is not None and re.search(r"\b\d+\s*(?:minutes?|mins?)\b", text))
+        or ((intent.max_spice is not None or intent.spice_preference) and
+            re.search(r"\b(?:spicy|spice|mild|hot|less spicy|more spicy)\b", text))
+    )
+
+
+def asks_for_recommendations(text):
+    text = re.split(r"(?:^|\n)(?:User )?Turn \d+:\s*", text or "")[-1]
+    return bool(re.search(r"\b(?:recommend|suggest|help me pick|show me|what options|browse|explore)\b",
+                          text.casefold()))
 
 
 def candidate_score(item, requirements):
@@ -699,6 +713,9 @@ async def deterministic_execute(tools, ledger, intent, strategy, trace, user_tex
         if intent.selection_policy == "ask_me" or (intent.quantity is not None and not specific_selection):
             return {"ok": True, "code": "CLARIFICATION_REQUIRED",
                     "data": {"question": "Which dish or kind of meal should I use?"}}
+        if user_text.strip() and not explicit_purchase and not specific_selection and not asks_for_recommendations(user_text):
+            return {"ok": True, "code": "CLARIFICATION_REQUIRED",
+                    "data": {"question": "What kind of food or dish would you like?"}}
         if explicit_purchase:
             intent.operation = "shop"
         else:

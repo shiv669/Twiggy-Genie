@@ -165,6 +165,10 @@ def test_explicit_purchase_language_can_recover_other_intent_without_changing_re
                                       "I want prawn curry") is True
     assert specific_selection_request(ConstraintUpdate(operation="other", quantity=2),
                                       "Make it two") is False
+    assert specific_selection_request(ConstraintUpdate(operation="other", budget=500),
+                                      "Something nice") is False
+    assert specific_selection_request(ConstraintUpdate(operation="other", budget=350, diet="veg"),
+                                      "A vegetarian dinner under 350") is True
 
 
 class FakeClient:
