@@ -20,6 +20,7 @@ coverage/
 
 tools/
 aws/*.secrets.clixml
+aws/.secrets.*.clixml
 aws/*.private.json
 .next
 *.tsbuildinfo

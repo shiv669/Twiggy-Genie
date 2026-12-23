@@ -22,6 +22,14 @@ No checked provider is cleared for public consumer inference. Groq's terms conta
 
 The current Lightsail release script only runs its bootstrap container before the first API deployment. Existing API releases do not automatically execute later schema migrations. Migration `007_inference_budget.sql` is additive and applies locally through the locked migration runner, but the production execution path must be updated and authorized before any release that depends on it. The intended application role needs DML access to the new budget table. Do not run migrations with the long-lived application role or assume uploading an image applies them.
 
+## Phase 9C update (2026-12-23)
+
+The owner confirmed the Cloudflare account is on Workers Free and authorized direct Workers AI calls within that allowance. GPT-OSS 120B and 20B were exercised against the local authenticated MCP agent. The measured six-case results were 4/6 and 2/6, and both failed a read-only comparison with invalid structured intent while preserving the empty cart. This is a functional release blocker, not a successful acceptance. No Cloudflare paid service or AI Gateway was used. The configured application cap is 8,000 estimated neurons/day, below the published 10,000 free allowance; exact current account remainder and monetary usage are unknown.
+
+The master-password update for the existing private Twiggy database completed as a Lightsail operation on 2026-12-23. The operation was confirmed terminal-successful, the database returned to `available`, and the new value was stored in the local DPAPI-protected secret file. Historical deployment records may still contain the revoked master value. Direct old-password rejection and database authentication with the new value were not independently exercised from this workstation. The restricted application-role password has not yet been rotated. No production migration or application deployment has run; the current public URL remains the previous commerce/MCP service.
+
+The latest local full regression after adding the Cloudflare neuron column/grant passed 114 tests with one skip, 200 independent catalogue comparisons with zero mismatch, 86 MCP acceptance checks, and the existing MCP security checks. Both local API and web Docker images built; Next.js typecheck, lint, production build, and the same-origin MCP proxy contract passed. These checks do not constitute public acceptance.
+
 ## Operator actions to unblock release
 
 1. Rotate the Lightsail PostgreSQL master and application-role credentials, update the active Twiggy deployment, and verify old credentials fail. Supply no secret values to chat or Git.
