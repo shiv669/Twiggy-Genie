@@ -32,6 +32,10 @@ The latest local full regression after adding the Cloudflare neuron column/grant
 
 The release-container acceptance then exercised the new API entrypoint and Next.js proxy with disposable PostgreSQL. It migrated and seeded the database, rotated the runtime role, verified new login, rejected the old password, and terminated the old role sessions. Through the web container, `/ready` succeeded, the evaluation-token path returned a bearer, and the official MCP client discovered all eight tools and completed authenticated search over Streamable HTTP.
 
+A read-only public probe on 2026-12-23 returned HTTP 200 from `/health` and `/ready`, HTTP 401 for unauthenticated `/mcp`, and no consumer page at `/`. This confirms the old API-only service remains active and still rejects unauthenticated MCP traffic; it is not acceptance of the new web release.
+
+The latest read-only AWS deployment inspection still showed API-only version 4 active, with no web container. The existing service remains Small, scale 1; the AWS power catalog reports 0.5 vCPU, 1 GiB RAM and USD 15/month for the container service. Local release images are 273 MB (API) and 412 MB (web). The two-container release passed functional local acceptance, but peak memory and CPU under concurrent real inference have not been measured, so capacity fit at the existing configuration is not yet established.
+
 This test exposed a real integration defect: the Next.js `/mcp` proxy dropped `Mcp-Method` and `Mcp-Name`, which the selected MCP 2026 protocol checks against the JSON-RPC body. The proxy now preserves both and allows them in exact-origin preflight. The release runbook also replaces container-local `localhost` with Lightsail's documented private service DNS form. This was verified with a matching local Docker network alias; actual AWS private-service DNS remains unverified until deployment.
 
 ## Operator actions to unblock release
