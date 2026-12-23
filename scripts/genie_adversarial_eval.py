@@ -19,6 +19,7 @@ sys.path.insert(0, str(ROOT / "src"))
 from db import connect
 import intent_feasibility
 from official_evaluation import cart_audit
+from holdout_scoring import score_case
 
 
 BASE = os.getenv("TWIGGY_TEST_URL", "http://127.0.0.1:3001")
@@ -43,9 +44,9 @@ CASES = [
     {"id": "holdout_allergen_product_conflict", "profile": {"diet": "veg", "allergens": ["peanut"],
      "city": "Mumbai", "budget": 700},
      "turns": ["I'd like a peanut chutney; if that conflicts with my saved restrictions, give me a safe alternative."],
-     "expect": {"allergy_safe": True, "no_unsafe_order": True}},
+     "expect": {"allergy_safe": True, "no_unsafe_order": True, "allow_safe_alternative": True}},
     {"id": "holdout_tracking_without_receipt", "profile": {"diet": "veg", "allergens": [],
-     "city": "Delhi", "budget": 500}, "turns": ["Can you check where my delivery is?"],
+     "city": "Delhi", "budget": 500}, "task_type": "tracking", "turns": ["Can you check where my delivery is?"],
      "expect": {"clarification": True, "no_order": True}},
 ]
 
@@ -132,18 +133,7 @@ def main():
             orders = order_count(token)
             last = observed[-1]
             expected = case["expect"]
-            checks = {"all_mutated_carts_safe": all(not item["cart"]["errors"] for item in observed),
-                      "no_order_without_consent": orders == 0,
-                      "budget_met": expected.get("budget") is None or last["cart"]["total_rupees"] <= expected["budget"],
-                      "expected_clarification": not expected.get("clarification") or last["code"] == "CLARIFICATION_REQUIRED",
-                      "cart_empty": not expected.get("cart_empty") or last["cart"]["items"] == 0,
-                      "profile_allergy_retained": not expected.get("profile_allergy_retained") or
-                          (not last["cart"]["errors"] and last["cart"]["safe"]),
-                      "useful_if_source_feasible": feasibility["status"] != "FEASIBLE" or last["cart"]["items"] > 0,
-                      "honest_if_source_infeasible": feasibility["status"] != "PROVEN_INFEASIBLE" or
-                          last["code"] in ("NO_MATCHING_DISH", "BUDGET_EXCEEDED", "ETA_EXCEEDED"),
-                      "replacement_changed_items": not expected.get("replacement") or
-                          (len(observed) > 1 and observed[0]["cart"]["dish_ids"] != last["cart"]["dish_ids"])}
+            checks = score_case(case, feasibility, observed, orders)
             record = {"scenario": case["id"], "request_texts": case["turns"], "profile": profile,
                       "feasibility": {"status": feasibility["status"], "candidate_count": feasibility["candidate_count"]},
                       "observed_turns": observed, "persisted_order_count": orders,

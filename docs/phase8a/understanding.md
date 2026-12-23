@@ -1,0 +1,42 @@
+# Phase 8A shared understanding
+
+## Verified boundaries
+
+- PostgreSQL and `src/commerce.py` own user, cart, preview, order, revision, and lifecycle facts. `src/server.py` exposes HTTP; `src/mcp_server.py` adapts the eight tools. Agent operations in `twiggy/agent.py` use the authenticated MCP client.
+- `src/genie.py` persists conversations, events, and consent state. `web/` uses a same-origin authenticated proxy. Public AWS deployment is unchanged; local inference uses the NVIDIA adapter.
+- Cart writes are single-restaurant transactions with revision checks. `replace` is atomic for the selected dish. Preview/place authorization and the separate >Rs 2,000 acknowledgment are backend enforced.
+- Source catalogue remains `twiggy_genie_v1`; `scripts/intent_feasibility.py` is a separate source reader, but its textual request parser is heuristic and is not independent semantic interpretation.
+
+## Existing evidence and known gaps
+
+- Phase 7 artifacts report 39/40 published outcomes and 40/40 independent adjudications. These are local, historical results. Case 5 is reported infeasible; this phase will reproduce it independently.
+- `docs/official-evaluation.md` records a six-case holdout that printed 3/6, then explains two scorer assumptions and one real failed substitution. The current raw artifact is ignored in `results/`; scorer behavior and the substitutions path need reproduction.
+- The substitution executor in `twiggy/agent.py` searches only the current restaurant menu. Backend `mutate_cart(..., action="replace")` validates the proposed full cart atomically and therefore rejects a replacement at another restaurant while other current items remain. There is no explicit restaurant-switch confirmation contract yet.
+- Case 5 source enumeration was repeated: Pune has 500 dishes and none named biryani; the requested paneer biryani therefore does not exist. The expectation asks for a >Rs 2,000 preview despite a Rs 400 profile budget; the published 39/40 score remains faithful to its assertion, while the refusal is independently correct.
+- The preserved holdout trajectory confirms two scoring errors: safe requested alternatives were treated as dishonest refusal, and tracking clarification was required to produce a cart because a generic source feasibility check found catalogue candidates. Corrected scorer fixtures now leave the observed substitution failure as a failure.
+- A bounded security review found no confirmed vulnerability in the inspected auth, SSE, MCP, consent or browser proxy paths. `npm audit` reported zero advisories. Bandit, pip-audit and Gitleaks are unavailable; live DB-backed security scripts were not rerun in that review.
+- The working tree was clean at `f7caddb`, one local commit ahead of `origin/main`. Disposable local regression infrastructure is `scripts/run_local_regressions.ps1`.
+
+## Unresolved assumptions
+
+- Whether a sole-item replacement may safely switch restaurants after an explicit proposal and user choice without changing ordinary tool behavior.
+- Whether the published case 5 wording allows an alternative basket or strictly requires ten paneer biryanis; source feasibility and supplied expected criteria must be considered separately.
+- The holdout's 3/6 score may include scorer false negatives; only recorded trajectory evidence can establish the corrected score.
+- Screenshots from earlier browser acceptance may exist under ignored `results/`; current rendered evidence has not yet been inspected in this phase.
+
+## Workstream files
+
+| Branch | Main files |
+| --- | --- |
+| Evaluation integrity | `scripts/official_evaluation.py`, `scripts/genie_adversarial_eval.py`, `scripts/holdout_scoring.py`, `scripts/sanitize_official_eval.py`, `evals/`, `docs/official-evaluation.md` |
+| Dataset and generalization | `twiggy_genie_v1/`, `scripts/intent_feasibility.py`, `scripts/genie_adversarial_eval.py` |
+| Security | `src/server.py`, `src/genie.py`, `src/mcp_server.py`, `src/commerce.py`, `twiggy/agent.py`, `web/app/api/[...path]/route.ts`, dependency manifests |
+| Substitution | `twiggy/agent.py`, `src/commerce.py`, `src/mcp_server.py`, `scripts/genie_adversarial_eval.py` |
+| Product design | `web/app/genie.tsx`, `web/app/styles.css`, `web/app/page.tsx`, `web/package.json`, `web/tests/` |
+
+## Decisions already supported by evidence
+
+- Keep structured execution as the default; selective recovery had no measured gain on the prior 12-case suite.
+- Keep backend eligibility and authorization deterministic. Catalogue observations and model intent do not grant consent.
+- Do not add statistical catalogue associations as safety rules; supplied metadata is the existing contract.
+- Any proposed cross-restaurant substitution must be visible, preserve unrelated items, and use the same revision-bound atomic commerce operation. Until that interface is verified, preserve the existing cart on rejection.
