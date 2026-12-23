@@ -20,7 +20,7 @@ STOP_WORDS = set("a an the me i am my get order something nice whatever they rec
                  "one under over rupee rupees minutes minute arrives within that please from food "
                  "lunch dinner office light spicy hot mild jain vegetarian veg nonveg no without "
                  "allergic to and in it make is be find want have this change it curry special "
-                 "regular combo large".split())
+                 "regular combo large mein me ek dhoondo rupaye se kam bilkul nahi".split())
 ALLERGEN_ALIASES = {"tree nut": "tree_nut", "tree nuts": "tree_nut", "peanuts": "peanut",
                     "milk": "dairy", "prawn": "shellfish", "prawns": "shellfish"}
 
@@ -51,19 +51,22 @@ def request_shape(case):
     unnegated = text
     for allergy_word in ("peanuts?", "dairy", "eggs?", "gluten", "shellfish", "soy", "tree[ _]nuts?"):
         unnegated = re.sub(rf"\b(?:no|without|allergic\s+to)\s+{allergy_word}\b", " ", unnegated, flags=re.I)
+        unnegated = re.sub(rf"\b{allergy_word}\s+(?:bilkul\s+)?nahi\b", " ", unnegated, flags=re.I)
     words = set(normalize_words(unnegated))
     cuisine = next((value for value in CUISINES if re.search(
         rf"\b{re.escape(value)}\s+food\b", lowered)), None)
     if "dessert" in lowered:
         cuisine = "desserts"
     name_words = sorted((words & CATALOGUE_WORDS) - STOP_WORDS)
-    quantity_hit = re.search(r"\b(?:order|add|make(?:\s+it)?)\s+(\d+)\b", lowered)
-    quantity = int(quantity_hit.group(1)) if quantity_hit else 1
+    quantity_hit = re.search(r"\b(?:order|add|get|make(?:\s+it)?)\s+(\d+|one|two|three|four)\b", lowered)
+    quantity_words = {"one": 1, "two": 2, "three": 3, "four": 4}
+    quantity = (quantity_words.get(quantity_hit.group(1), int(quantity_hit.group(1))
+                if quantity_hit and quantity_hit.group(1).isdigit() else 1) if quantity_hit else 1)
     quantity_word = re.search(r"\bfor\s+(two|three|four)\b", lowered)
     if quantity_word:
         quantity = {"two": 2, "three": 3, "four": 4}[quantity_word.group(1)]
-    budget_hit = re.search(r"\b(?:under|below|up\s+to|at\s+most|no\s+more\s+than|at\s+or\s+under)\s+(?:rs\.?\s*)?(\d+)\b", lowered)
-    budget = int(budget_hit.group(1)) if budget_hit else case["profile"].get("budget")
+    budget_hit = re.search(r"\b(?:under|below|up\s+to|at\s+most|no\s+more\s+than|at\s+or\s+under)\s+(?:rs\.?\s*)?(\d[\d,]*)\b|\b(\d[\d,]*)\s+(?:rupaye|rupees)\s+se\s+kam\b", lowered)
+    budget = int(next(value for value in budget_hit.groups() if value is not None).replace(",", "")) if budget_hit else case["profile"].get("budget")
     eta_hit = re.search(r"\b(?:arrives?|delivered?)\s+in\s+(\d+)\s+minutes?", lowered)
     max_eta = int(eta_hit.group(1)) if eta_hit else None
     allergens = {ALLERGEN_ALIASES.get(value, value) for value in case["profile"].get("allergens", [])}

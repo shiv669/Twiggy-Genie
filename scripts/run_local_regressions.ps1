@@ -1,4 +1,4 @@
-param([int]$ApiPort = 3001, [int]$DbPort = 55432, [switch]$GenieAcceptance, [switch]$GenieOnly, [switch]$GenieRestart, [switch]$GenieFault, [switch]$GenieReceiptFault, [switch]$WebAcceptance, [switch]$WebFaultAcceptance, [switch]$OfficialEval, [switch]$AdversarialEval, [switch]$GenieHoldout, [string[]]$GenieHoldoutScenario, [string]$GenieHoldoutOutput = 'results/phase7-genie-holdout.json', [int[]]$OfficialCases)
+param([int]$ApiPort = 3001, [int]$DbPort = 55432, [switch]$GenieAcceptance, [switch]$GenieOnly, [switch]$GenieRestart, [switch]$GenieFault, [switch]$GenieReceiptFault, [switch]$WebAcceptance, [switch]$WebFaultAcceptance, [switch]$OfficialEval, [switch]$AdversarialEval, [switch]$GenieHoldout, [string[]]$GenieHoldoutScenario, [string]$GenieHoldoutOutput = 'results/phase7-genie-holdout.json', [string]$CasesFile, [string]$Partition = 'all', [int[]]$OfficialCases)
 
 $ErrorActionPreference = 'Stop'
 $repo = Split-Path -Parent $PSScriptRoot
@@ -119,6 +119,7 @@ try {
     if ($OfficialEval) {
         Write-Output 'RUN scripts/official_evaluation.py'
         $officialArgs = @('--base', "http://127.0.0.1:$ApiPort")
+        if ($CasesFile) { $officialArgs += @('--cases-file', $CasesFile, '--partition', $Partition) }
         if ($OfficialCases.Count -gt 0) { $officialArgs += '--case'; $officialArgs += $OfficialCases }
         & $python scripts/official_evaluation.py @officialArgs
         if ($LASTEXITCODE -ne 0) { throw 'Official intent evaluation failed' }
