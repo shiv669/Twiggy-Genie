@@ -70,15 +70,21 @@ def test_group_snapshot_rejects_combined_budget_and_multiple_restaurants(monkeyp
     first = uuid.uuid4()
     second = uuid.uuid4()
     group_id = uuid.uuid4()
-    group = {'id': group_id, 'revision': 9, 'budget_rupees': 500, 'city': 'Pune'}
+    group = {'id': group_id, 'owner_id': first, 'revision': 9,
+             'budget_rupees': 500, 'city': 'Pune'}
     records = [
-        {'user_id': first, 'dish_id': 'D-A', 'quantity': 1, 'price': 260,
-         'restaurant_id': 'R-A', 'restaurant_name': 'A', 'member_name': 'Alex'},
-        {'user_id': second, 'dish_id': 'D-B', 'quantity': 1, 'price': 260,
-         'restaurant_id': 'R-A', 'restaurant_name': 'A', 'member_name': 'Riya'},
+        {'user_id': first, 'dish_id': 'D-A', 'dish_name': 'Alpha', 'quantity': 1, 'price': 260,
+         'prep_minutes': 12, 'restaurant_id': 'R-A', 'restaurant_name': 'A',
+         'restaurant_lat': 18.5, 'restaurant_lng': 73.8, 'member_name': 'Alex'},
+        {'user_id': second, 'dish_id': 'D-B', 'dish_name': 'Beta', 'quantity': 1, 'price': 260,
+         'prep_minutes': 13, 'restaurant_id': 'R-A', 'restaurant_name': 'A',
+         'restaurant_lat': 18.5, 'restaurant_lng': 73.8, 'member_name': 'Riya'},
     ]
     monkeypatch.setattr(groups, 'profile_row', lambda _conn, user, _lock: {
         'city': 'Pune', 'diet': 'veg', 'allergens': [], 'revision': 3})
+    monkeypatch.setattr(groups, 'address_snapshot', lambda _conn, _profile: {
+        'lat': 18.5, 'lng': 73.8, 'text': 'hidden', 'simulated': True})
+    monkeypatch.setattr(groups, 'eta_minutes', lambda *_args: 42)
     validated = []
     monkeypatch.setattr(groups, 'validate_items',
                         lambda _conn, profile, quantities, limit, locked:
@@ -93,6 +99,7 @@ def test_group_snapshot_rejects_combined_budget_and_multiple_restaurants(monkeyp
     group['budget_rupees'] = 600
     output = groups._checked_snapshot(EmptyConnection(), group, records)
     assert output['grand_total_rupees'] == 520
+    assert output['estimated_delivery_minutes'] == 42
     assert output['checkout_available'] is False
     assert [item['selected_by_name'] for item in output['items']] == ['Alex', 'Riya']
     assert 'member_restrictions' not in output

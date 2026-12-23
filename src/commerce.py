@@ -416,6 +416,64 @@ def confirm_high_value(user_id, confirmation_id, acknowledged_total_rupees, cloc
                 'acknowledged_total_rupees':acknowledged_total_rupees}
 
 
+def persist_order_snapshot(conn, user_id, snapshot, now, *, cart_id=None, preview_id=None,
+                           group_id=None, group_preview_id=None):
+    personal_fields = (cart_id is not None, preview_id is not None)
+    group_fields = (group_id is not None, group_preview_id is not None)
+    if (personal_fields[0] != personal_fields[1] or group_fields[0] != group_fields[1]
+            or personal_fields[0] == group_fields[0]):
+        raise CommerceError('INVALID_ORDER_SOURCE', 500)
+    personal = personal_fields[0]
+    if sum(item['unit_price_rupees'] * item['quantity'] for item in snapshot['items']) != snapshot['grand_total_rupees']:
+        raise CommerceError('ORDER_DETAILS_CHANGED', 409)
+    order_id = uuid.uuid4()
+    if personal:
+        conn.execute(
+            'INSERT INTO orders(id,user_id,cart_id,preview_id,total_rupees,status,created_at,'
+            'snapshot,delivery_address,estimated_eta_minutes) '
+            'VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)',
+            (order_id,user_id,cart_id,preview_id,snapshot['grand_total_rupees'],'placed',now,
+             Jsonb(snapshot),Jsonb(snapshot['delivery_address']),snapshot['estimated_delivery_minutes']))
+    else:
+        conn.execute(
+            'INSERT INTO orders(id,user_id,cart_id,preview_id,total_rupees,status,created_at,'
+            'snapshot,delivery_address,estimated_eta_minutes,group_id,group_preview_id) '
+            'VALUES (%s,%s,NULL,NULL,%s,%s,%s,%s,%s,%s,%s,%s)',
+            (order_id,user_id,snapshot['grand_total_rupees'],'placed',now,Jsonb(snapshot),
+             Jsonb(snapshot['delivery_address']),snapshot['estimated_delivery_minutes'],
+             group_id,group_preview_id))
+    order_lines = {}
+    for item in snapshot['items']:
+        prior = order_lines.get(item['dish_id'])
+        if prior and (prior['unit_price_rupees'] != item['unit_price_rupees'] or
+                      prior['dish_name'] != item['dish_name']):
+            raise CommerceError('ORDER_DETAILS_CHANGED', 409)
+        if prior:
+            prior['quantity'] += item['quantity']
+        else:
+            order_lines[item['dish_id']] = dict(item)
+    for item in order_lines.values():
+        conn.execute(
+            'INSERT INTO order_items(order_id,dish_id,quantity,unit_price_rupees,dish_name) '
+            'VALUES (%s,%s,%s,%s,%s)',
+            (order_id,item['dish_id'],item['quantity'],item['unit_price_rupees'],item['dish_name']))
+    conn.execute('INSERT INTO order_status_history(order_id,status,changed_at) VALUES (%s,%s,%s)',
+                 (order_id,'placed',now))
+    if personal:
+        conn.execute("UPDATE carts SET status='ordered' WHERE id=%s AND status='active'", (cart_id,))
+        conn.execute('INSERT INTO carts(id,user_id,created_at) VALUES (%s,%s,%s)',
+                     (uuid.uuid4(),user_id,now))
+    else:
+        moved = conn.execute(
+            "UPDATE order_groups SET status='ordered',revision=revision+1,updated_at=now() "
+            "WHERE id=%s AND status='open' RETURNING id", (group_id,)).fetchone()
+        if not moved:
+            raise CommerceError('GROUP_NOT_OPEN', 409)
+    return {'status':'ORDER_PLACED','order_id':str(order_id),
+            'total_rupees':snapshot['grand_total_rupees'],
+            'estimated_delivery_minutes':snapshot['estimated_delivery_minutes']}
+
+
 def place_order(user_id, confirmation_id, high_value_confirmation_id=None, clock=utc_now):
     now = clock()
     if not confirmation_id:
@@ -463,19 +521,7 @@ def place_order(user_id, confirmation_id, high_value_confirmation_id=None, clock
         if extra_hash:
             conn.execute('UPDATE high_value_confirmations SET consumed_at=%s WHERE token_hash=%s AND consumed_at IS NULL',
                          (now,extra_hash))
-        order_id = uuid.uuid4()
-        conn.execute('INSERT INTO orders(id,user_id,cart_id,preview_id,total_rupees,status,created_at,snapshot,delivery_address,estimated_eta_minutes) VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)',
-                     (order_id,user_id,cart['id'],preview['id'],fresh['grand_total_rupees'],'placed',now,
-                      Jsonb(fresh),Jsonb(fresh['delivery_address']),fresh['estimated_delivery_minutes']))
-        for item in fresh['items']:
-            conn.execute('INSERT INTO order_items(order_id,dish_id,quantity,unit_price_rupees,dish_name) VALUES (%s,%s,%s,%s,%s)',
-                         (order_id,item['dish_id'],item['quantity'],item['unit_price_rupees'],item['dish_name']))
-        conn.execute('INSERT INTO order_status_history(order_id,status,changed_at) VALUES (%s,%s,%s)',
-                     (order_id,'placed',now))
-        conn.execute("UPDATE carts SET status='ordered' WHERE id=%s AND status='active'", (cart['id'],))
-        conn.execute('INSERT INTO carts(id,user_id,created_at) VALUES (%s,%s,%s)', (uuid.uuid4(),user_id,now))
-        return {'status':'ORDER_PLACED','order_id':str(order_id),'total_rupees':fresh['grand_total_rupees'],
-                'estimated_delivery_minutes':fresh['estimated_delivery_minutes']}
+        return persist_order_snapshot(conn,user_id,fresh,now,cart_id=cart['id'],preview_id=preview['id'])
 
 
 def advance_order(conn, order, now):

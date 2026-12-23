@@ -1,14 +1,19 @@
-"""Shared group-cart operations. Checkout is intentionally not exposed here."""
+"""Shared group-cart operations with owner-bound order authorization."""
 from datetime import timedelta
 import hashlib
 import secrets
 import uuid
 
-from commerce import CommerceError, profile_row, validate_items
+from commerce import (CommerceError, address_snapshot, canonical_hash,
+                      persist_order_snapshot, profile_row, token_hash,
+                      validate_items, utc_now)
 from db import connect
+from psycopg.types.json import Jsonb
+from domain import eta_minutes
 
 INVITE_HOURS = 48
 INVITE_USES = 20
+GROUP_PREVIEW_MINUTES = 10
 
 
 def _digest(value):
@@ -28,7 +33,8 @@ def _membership(conn, group_id, user_id, lock=False):
 
 def _items(conn, group_id):
     return conn.execute(
-        "SELECT i.user_id,i.dish_id,i.quantity,d.restaurant_id,d.price,r.name AS restaurant_name, "
+        "SELECT i.user_id,i.dish_id,i.quantity,d.name AS dish_name,d.restaurant_id,d.price,d.prep_minutes, "
+        "r.name AS restaurant_name,r.lat AS restaurant_lat,r.lng AS restaurant_lng, "
         "p.name AS member_name "
         "FROM order_group_items i JOIN dishes d ON d.id=i.dish_id "
         "JOIN restaurants r ON r.id=d.restaurant_id JOIN user_profiles p ON p.user_id=i.user_id "
@@ -36,7 +42,7 @@ def _items(conn, group_id):
         "ORDER BY i.user_id,i.dish_id", (group_id,)).fetchall()
 
 
-def _checked_snapshot(conn, group, records):
+def _checked_snapshot(conn, group, records, include_delivery=False):
     by_member = {}
     restaurant_ids = set()
     total = 0
@@ -46,18 +52,31 @@ def _checked_snapshot(conn, group, records):
         total += int(record['price']) * record['quantity']
     if len(restaurant_ids) > 1:
         raise CommerceError('MULTIPLE_RESTAURANTS', 409)
+    owner_profile = None
     for member_id in sorted(by_member, key=str):
         profile = profile_row(conn, member_id, True)
+        if member_id == group['owner_id']:
+            owner_profile = profile
         if profile['city'].casefold() != group['city'].casefold():
             raise CommerceError('GROUP_CITY_MISMATCH', 409)
         validate_items(conn, profile, by_member[member_id], None, True)
+    if owner_profile is None:
+        owner_profile = profile_row(conn, group['owner_id'], True)
+    owner_address = address_snapshot(conn, owner_profile)
+    location = (owner_address['lat'], owner_address['lng'])
+    eta = max((eta_minutes(
+        {'prep_minutes': row['prep_minutes']},
+        {'id': row['restaurant_id'], 'name': row['restaurant_name'], 'city': group['city'],
+         'lat': row['restaurant_lat'], 'lng': row['restaurant_lng']}, location)
+        for row in records), default=0)
     limit = group['budget_rupees']
     if limit is not None and total > limit:
         raise CommerceError('BUDGET_EXCEEDED', 409)
-    return {
+    result = {
         'group_id': str(group['id']), 'revision': group['revision'],
         'items': [{
             'dish_id': row['dish_id'], 'quantity': row['quantity'],
+            'dish_name': row['dish_name'],
             'unit_price_rupees': int(row['price']),
             'line_total_rupees': int(row['price']) * row['quantity'],
             'restaurant_id': row['restaurant_id'],
@@ -66,9 +85,150 @@ def _checked_snapshot(conn, group, records):
         } for row in records],
         'grand_total_rupees': total, 'budget_rupees': limit,
         'restaurant_id': next(iter(restaurant_ids), None),
+        'estimated_delivery_minutes': eta,
         'checkout_available': False,
         'checkout_unavailable_reason': 'GROUP_CHECKOUT_TRANSACTION_NOT_INTEGRATED'
     }
+    if include_delivery:
+        result['delivery_address'] = owner_address
+    return result
+
+
+def _locked_group_state(conn, group_id, owner_id, include_delivery=False):
+    group = _membership(conn, group_id, owner_id, True)
+    if group['role'] != 'owner':
+        raise CommerceError('GROUP_OWNER_REQUIRED', 403)
+    if group['status'] != 'open':
+        raise CommerceError('GROUP_NOT_OPEN', 409)
+    records = _items(conn, group_id)
+    if not records:
+        raise CommerceError('EMPTY_CART', 409)
+    member_ids = conn.execute(
+        "SELECT user_id FROM order_group_members WHERE group_id=%s AND left_at IS NULL "
+        "ORDER BY user_id FOR UPDATE", (group_id,)).fetchall()
+    profile_revisions = {}
+    for member in member_ids:
+        user_id = member['user_id']
+        profile = profile_row(conn, user_id, True)
+        if profile['city'].casefold() != group['city'].casefold():
+            raise CommerceError('GROUP_CITY_MISMATCH', 409)
+        profile_revisions[str(user_id)] = profile['revision']
+    snapshot = _checked_snapshot(conn, group, records, include_delivery)
+    snapshot['profile_revisions'] = profile_revisions
+    return group, snapshot
+
+
+def preview_group_order(owner_id, group_id, clock=utc_now):
+    now = clock()
+    with connect() as conn:
+        group, snapshot = _locked_group_state(conn, group_id, owner_id, include_delivery=True)
+        revisions = snapshot.pop('profile_revisions')
+        binding = {'snapshot': snapshot, 'profile_revisions': revisions,
+                   'group_revision': group['revision']}
+        confirmation = secrets.token_urlsafe(32)
+        preview_id = uuid.uuid4()
+        expires = now + timedelta(minutes=GROUP_PREVIEW_MINUTES)
+        conn.execute(
+            "INSERT INTO group_order_previews(id,group_id,owner_id,group_revision,profile_revisions,"
+            "details_hash,confirmation_hash,snapshot,expires_at,created_at) "
+            "VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)",
+            (preview_id, group_id, owner_id, group['revision'],
+             Jsonb(revisions), canonical_hash(binding),
+             token_hash(confirmation), Jsonb(snapshot), expires, now))
+        return {'confirmation_id': confirmation, 'operation_id': str(preview_id),
+                'expires_at': expires.isoformat(),
+                'high_value_confirmation_required': snapshot['grand_total_rupees'] > 2000,
+                'preview': snapshot, 'checkout_available': True}
+
+
+def _validated_group_preview(conn, preview, owner_id, now):
+    if str(preview['owner_id']) != str(owner_id):
+        raise CommerceError('CONFIRMATION_NOT_OWNED', 403)
+    if preview['consumed_at'] is not None:
+        raise CommerceError('CONFIRMATION_CONSUMED', 409)
+    if preview['expires_at'] <= now:
+        raise CommerceError('CONFIRMATION_EXPIRED', 409)
+    group, current = _locked_group_state(conn, preview['group_id'], owner_id,
+                                         include_delivery='delivery_address' in preview['snapshot'])
+    if group['revision'] != preview['group_revision']:
+        raise CommerceError('CART_CHANGED', 409)
+    revisions = current.pop('profile_revisions')
+    if revisions != preview['profile_revisions']:
+        raise CommerceError('PROFILE_CHANGED', 409)
+    binding = {'snapshot': current, 'profile_revisions': revisions,
+               'group_revision': group['revision']}
+    if canonical_hash(binding) != preview['details_hash']:
+        raise CommerceError('ORDER_DETAILS_CHANGED', 409)
+    return group, current
+
+
+def acknowledge_group_high_value(owner_id, confirmation_id, acknowledged_total_rupees,
+                                 clock=utc_now):
+    now = clock()
+    with connect() as conn:
+        preview = conn.execute(
+            "SELECT * FROM group_order_previews WHERE confirmation_hash=%s FOR UPDATE",
+            (token_hash(confirmation_id),)).fetchone()
+        if not preview:
+            raise CommerceError('CONFIRMATION_REQUIRED', 409)
+        _group, snapshot = _validated_group_preview(conn, preview, owner_id, now)
+        total = snapshot['grand_total_rupees']
+        if total <= 2000:
+            raise CommerceError('HIGH_VALUE_NOT_REQUIRED', 409)
+        if type(acknowledged_total_rupees) is not int or acknowledged_total_rupees != total:
+            raise CommerceError('TOTAL_MISMATCH', 409)
+        token = secrets.token_urlsafe(32)
+        conn.execute(
+            "INSERT INTO group_high_value_confirmations(token_hash,preview_id,owner_id,"
+            "acknowledged_total_rupees,expires_at,created_at) VALUES (%s,%s,%s,%s,%s,%s)",
+            (token_hash(token), preview['id'], owner_id, total, preview['expires_at'], now))
+        return {'high_value_confirmation_id': token, 'acknowledged_total_rupees': total,
+                'expires_at': preview['expires_at'].isoformat()}
+
+
+def place_group_order(owner_id, confirmation_id, high_value_confirmation_id=None,
+                      clock=utc_now):
+    if not confirmation_id:
+        raise CommerceError('CONFIRMATION_REQUIRED', 409)
+    now = clock()
+    with connect() as conn:
+        preview = conn.execute(
+            "SELECT * FROM group_order_previews WHERE confirmation_hash=%s FOR UPDATE",
+            (token_hash(confirmation_id),)).fetchone()
+        if not preview:
+            raise CommerceError('CONFIRMATION_REQUIRED', 409)
+        group, snapshot = _validated_group_preview(conn, preview, owner_id, now)
+        high_hash = None
+        if snapshot['grand_total_rupees'] > 2000:
+            if not high_value_confirmation_id:
+                raise CommerceError('HIGH_VALUE_CONFIRMATION_REQUIRED', 409)
+            high_hash = token_hash(high_value_confirmation_id)
+            high = conn.execute(
+                "SELECT * FROM group_high_value_confirmations WHERE token_hash=%s FOR UPDATE",
+                (high_hash,)).fetchone()
+            if (not high or high['preview_id'] != preview['id'] or
+                    str(high['owner_id']) != str(owner_id) or high['consumed_at'] is not None or
+                    high['expires_at'] <= now or
+                    high['acknowledged_total_rupees'] != snapshot['grand_total_rupees']):
+                raise CommerceError('HIGH_VALUE_CONFIRMATION_REQUIRED', 409)
+        consumed = conn.execute(
+            "UPDATE group_order_previews SET consumed_at=%s WHERE id=%s AND consumed_at IS NULL RETURNING id",
+            (now, preview['id'])).fetchone()
+        if not consumed:
+            raise CommerceError('CONFIRMATION_CONSUMED', 409)
+        if high_hash:
+            changed = conn.execute(
+                "UPDATE group_high_value_confirmations SET consumed_at=%s "
+                "WHERE token_hash=%s AND consumed_at IS NULL RETURNING token_hash",
+                (now, high_hash)).fetchone()
+            if not changed:
+                raise CommerceError('HIGH_VALUE_CONFIRMATION_REQUIRED', 409)
+        result = persist_order_snapshot(
+            conn, owner_id, snapshot, now, group_id=group['id'],
+            group_preview_id=preview['id'])
+        if result['total_rupees'] != preview['snapshot']['grand_total_rupees']:
+            raise CommerceError('ORDER_DETAILS_CHANGED', 409)
+        return result
 
 
 def create_group(owner_id, budget_rupees=None):
