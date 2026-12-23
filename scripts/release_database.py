@@ -41,9 +41,12 @@ def release():
     if len(password) < 32 or not old_password or password == old_password:
         raise RuntimeError("new and previous runtime credentials are required for rotation")
 
+    print("RELEASE_STEP stage=migrations status=begin", flush=True)
     apply_migrations()
+    print("RELEASE_STEP stage=migrations status=complete", flush=True)
     with connect() as conn:
         exists = conn.execute("SELECT 1 FROM pg_roles WHERE rolname=%s", (role,)).fetchone()
+        print("RELEASE_STEP stage=runtime_role status=" + ("existing" if exists else "create"), flush=True)
         if exists:
             attributes = conn.execute(
                 "SELECT rolsuper, rolcreatedb, rolcreaterole, rolreplication "
@@ -55,10 +58,14 @@ def release():
             # change its own password; this avoids assuming master-role ADMIN
             # membership for a role created by an earlier deployment.
             if not _authenticates(role, password):
+                print("RELEASE_STEP stage=runtime_rotation status=begin", flush=True)
                 with _connect_as(role, old_password) as app_conn:
                     app_conn.execute(sql.SQL("ALTER ROLE {} WITH PASSWORD {}")
                                      .format(sql.Identifier(role), sql.Literal(password)))
                     app_conn.commit()
+                print("RELEASE_STEP stage=runtime_rotation status=complete", flush=True)
+            else:
+                print("RELEASE_STEP stage=runtime_rotation status=already_applied", flush=True)
         else:
             conn.execute(sql.SQL("CREATE ROLE {} WITH LOGIN PASSWORD {} NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT")
                          .format(sql.Identifier(role), sql.Literal(password)))
@@ -80,6 +87,7 @@ def release():
 
     with _connect_as(role, password) as app_conn:
         app_conn.execute("SELECT count(*) FROM restaurants").fetchone()
+    print("RELEASE_STEP stage=runtime_auth status=verified", flush=True)
 
     try:
         with _connect_as(role, old_password):
