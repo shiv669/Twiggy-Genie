@@ -46,7 +46,7 @@ test("registration, constrained ordering, review, placement, reload and private 
   await expect(page.locator(".review-box")).toContainText("Cart changed");
   await page.screenshot({ path: path.join(evidence, "cart-updated-stale-review.png"), fullPage: true });
   const staleReply = await page.request.post(`/api/genie/conversations/${ownConversationId}/reviews/${oldReview.review_id}/confirm`, {
-    headers: { origin: "http://127.0.0.1:3000" },
+    headers: { origin: new URL(page.url()).origin },
     data: { cart_revision: oldSnapshot.cart_revision, total_rupees: oldSnapshot.grand_total_rupees },
   });
   expect(staleReply.status()).toBe(200);
