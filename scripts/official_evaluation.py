@@ -241,9 +241,18 @@ def evaluate_one(client, base, case, number, remote_state=False):
     profile = {**case["profile"], "budget": case["profile"].get("budget", 100000)}
     feasibility = intent_feasibility.adjudicate(case)
     started = time.perf_counter()
-    token_reply = client.post(base + "/api/eval/token", json=profile, timeout=20)
-    token_reply.raise_for_status()
-    token = token_reply.json()["token"]
+    if remote_state:
+        registered = client.post(base + "/api/auth/register", json={
+            "name": "Evaluation user", "city": profile["city"], "diet": profile["diet"],
+            "allergens": profile["allergens"], "default_budget": profile["budget"],
+            "email": f"official-{uuid.uuid4()}@example.test", "password": "TwiggyOfficialEval!2026",
+        }, timeout=20)
+        registered.raise_for_status()
+        token = None
+    else:
+        token_reply = client.post(base + "/api/eval/token", json=profile, timeout=20)
+        token_reply.raise_for_status()
+        token = token_reply.json()["token"]
     profile_reply = api(client, "GET", base + "/api/profile", token)
     profile_reply.raise_for_status()
     before_profile = profile_reply.json()
@@ -395,7 +404,10 @@ def main():
         parser.error("each selected case needs id, profile, text, and expect")
     records = []
     stop_reason = None
-    with httpx.Client(timeout=25) as client:
+    client_options = {"timeout": 25}
+    if args.remote_state:
+        client_options["headers"] = {"Origin": args.base.rstrip("/")}
+    with httpx.Client(**client_options) as client:
         health = client.get(args.base + "/ready")
         health.raise_for_status()
         for index, case in enumerate(selected_cases, start=1):
@@ -433,7 +445,7 @@ def main():
     remaining = max(0, len(selected_cases) - len(records))
     payload = {"generated_at_utc": datetime.now(timezone.utc).isoformat(),
                "model": args.model_label or os.getenv("GENIE_MODEL", "not-recorded"),
-               "mode": ("real public authenticated Genie HTTP; actual MCP; fresh evaluation identities; "
+               "mode": ("real public signup and authenticated Genie HTTP; actual MCP; fresh evaluation identities; "
                         "authenticated order receipt and placement SSE audit; no expected labels sent to agent"
                         if args.remote_state else
                         "real authenticated Genie HTTP; actual MCP and PostgreSQL; no expected labels sent to agent"),
