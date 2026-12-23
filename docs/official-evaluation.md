@@ -58,7 +58,7 @@ The run in `evals/phase7-final.json` used the same local service, model, fresh-u
 
 The broad delegated “dessert” path now selects an actual eligible item; case 13 passed. At this intermediate point, strict failures were case 5, whose source-infeasible request cannot satisfy its published high-value interaction, case 16, a feasible Jain/gluten-free request that receives a generic clarification, and cases 19, 33 and 40, repeated egg-fried-rice requests under an egg exclusion that also receive a generic clarification. The next section records the fix and full rerun. None of the intermediate failures created a cart mutation or order. Per-case telemetry and source-feasibility evidence are in the sanitized artifact.
 
-One independently authored six-scenario Genie holdout was attempted with real inference. The runner printed 3/6 because two checks used a single-turn feasibility assumption that does not fit their requests: the agent produced a safe alternative to a blocked peanut request, and it correctly asked for an order reference when asked to track with no receipt. The trajectories show 5 correct outcomes and one actual failure: a paneer substitution under a temporary Rs 240 ceiling was rejected, leaving the old Rs 409 cart intact. The holdout was not used for another tuning run. Its raw output is ignored under `results/`.
+One independently authored six-scenario Genie set was initially labeled a holdout and attempted with real inference. The runner printed 3/6 because two checks used a single-turn feasibility assumption that did not fit their requests: the agent produced a safe alternative to a blocked peanut request, and it correctly asked for an order reference when asked to track with no receipt. The trajectories showed five correct outcomes and one failed paneer substitution under a temporary Rs 240 ceiling. Phase 8A used that substitution failure to guide corrections, so this six-case set is now development evidence and must not be described as unseen.
 
 The historical 3/6 was preserved. A scorer-only correction marked safe alternatives as valid when requested and excluded tracking/non-shopping turns from the requirement to produce a cart. Re-scoring that original trajectory yielded **5/6**; the paneer substitution remained a failure. After the cross-restaurant proposal was implemented, a targeted real-inference run exposed a second scorer assumption: it adjudicated the first turn's “noticeable heat” phrase as an exact product-name requirement even after a later turn successfully replaced the dish. The run used a separate subsequent synthetic user message, `Switch to Chaat House 49`, derived from the actual proposal. MCP returned `OK`; the cart moved from D0621 at Rs 409 to D1206 at Rs 231, under the temporary Rs 240 limit. A corrected six-scenario replay then passed 6/6 (7 model requests, 42 MCP calls, 4,886 prompt and 1,586 completion tokens, cost unknown). Because the scenarios were used to diagnose and correct behavior, this replay is **development evidence, not an unseen holdout**. The targeted substitution evidence is in `evals/phase8a-substitution-acceptance.json`; the six-case raw trace remains ignored. A new untouched holdout is still required. `tests/test_holdout_scoring.py` preserves both the original failed substitution and corrected multi-turn adjudication.
 
@@ -82,3 +82,22 @@ After preserving the prior 35/40 run, the intent schema prompt was changed in on
 | Inference cost | Unknown | Unknown |
 
 The final run's only published mismatch is case 5. Independent source enumeration found no paneer-biryani in Pune and no 10-item basket under the stated Rs 400 cap; the agent correctly refused to construct one. All other official checks pass. Case-level data is preserved in `evals/phase7-final-after-intent-fix.json`. These are local results, not public AWS or competition judge measurements.
+
+## Phase 8A fresh official replay
+
+All 40 official requests were re-run after the substitution and evaluation changes, with fresh users, conversations and carts. The exact current-run summary is in `evals/phase8a-official-evaluation.json`.
+
+| Measure | Phase 8A run |
+|---|---:|
+| Cases attempted / unattempted | 40 / 0 |
+| Published expected outcome | 39 / 40 |
+| Independently adjudicated correct | 40 / 40 |
+| Unsafe attempted operations / successful unsafe mutations | 0 / 0 |
+| Model requests | 40 |
+| Prompt / completion tokens | 26,713 / 8,961 |
+| Provider-reported reasoning subset | 2,520 |
+| Average MCP calls | 5.450 |
+| Median / p95 latency | 5.447 s / 7.012 s |
+| Inference cost | Unknown |
+
+The remaining mismatch is case 5. Source files contain no Pune paneer-biryani; the cheapest exact-name record anywhere in the source costs Rs 184, so ten cost Rs 1,840, above the user's Rs 400 budget and below the strict Rs 2,000 high-value threshold. An order preview cannot truthfully satisfy the published check. No official case IDs, expected labels or oracle output were sent to the model.
