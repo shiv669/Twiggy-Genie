@@ -37,8 +37,6 @@ if (-not $operationId) {
     } | Sort-Object createdAt -Descending | Select-Object -First 1)
     if ($recent.Count -gt 0 -and -not $recent[0].isTerminal) {
         $operationId = [string]$recent[0].id
-    } elseif ($recent.Count -gt 0 -and $recent[0].status -eq 'Succeeded') {
-        $operationId = [string]$recent[0].id
     }
 }
 if (-not $operationId) {
