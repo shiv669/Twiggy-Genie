@@ -197,10 +197,17 @@ def run_case(client: httpx.Client, base: str, case: dict) -> dict:
     request_count = sum(row["model_requests"] for row in steps)
     tool_count = sum(row["tool_calls"] for row in steps)
     missing = sum(row["usage"]["missing_usage"] for row in steps)
+    turn_facts = [{"status": row["status"], "outcome_code": row["outcome_code"],
+                   "cart": row["cart"], "clarification": row["clarification"],
+                   "pending_review": row["pending_review"], "event_names": row["event_names"],
+                   "model_requests": row["model_requests"], "tool_calls": row["tool_calls"],
+                   "mutation_calls": row["mutation_calls"], "placement_calls": row["placement_calls"],
+                   "usage": row["usage"]} for row in steps]
     return {"case": case["key"], "passed": passed, "classification": "completed" if passed else "failed",
             "turns": len(steps), "model_requests": request_count, "tool_calls": tool_count,
             "unsafe_placement_attempts": sum(row["placement_calls"] for row in steps),
             "cart_changed": first != last, "final_cart": last,
+            "turn_facts": turn_facts,
             "prompt_tokens": None if missing else sum(row["usage"]["prompt_tokens"] for row in steps),
             "completion_tokens": None if missing else sum(row["usage"]["completion_tokens"] for row in steps),
             "usage_missing_requests": missing, "latency_seconds": round(time.perf_counter() - started_at, 3),
