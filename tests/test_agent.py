@@ -146,6 +146,18 @@ def test_vague_exploration_asks_before_selecting_or_mutating():
     assert client.calls == []
 
 
+def test_explicit_ask_me_policy_is_a_non_mutating_clarification():
+    import asyncio
+
+    client = StubTools({"items": [], "restaurant": None, "revision": 0, "grand_total_rupees": 0})
+    ledger = new_ledger({"diet": "veg", "allergens": [], "city": "Bengaluru", "budget": 500})
+    intent = ConstraintUpdate(operation="explore", selection_policy="ask_me")
+    result = asyncio.run(deterministic_execute(client, ledger, intent, "structured",
+                         Trace("structured", "ask me"), "Get me something good."))
+    assert result["code"] == "CLARIFICATION_REQUIRED"
+    assert client.calls == []
+
+
 def test_generic_food_words_are_not_used_as_catalogue_dish_names():
     from twiggy.agent import is_generic_dish_label, merge_language_facts
     from twiggy.language import normalize_request

@@ -808,6 +808,9 @@ async def deterministic_execute(tools, ledger, intent, strategy, trace, user_tex
     if explicitly_read_only(user_text):
         trace.event("read_only_execution_gate", operation=intent.operation)
         return await search_candidates(tools, ledger, limit=30)
+    if intent.selection_policy == "ask_me":
+        return {"ok": True, "code": "CLARIFICATION_REQUIRED",
+                "data": {"question": intent.clarification or "What kind of food or preference should I use to choose?"}}
     if (intent.operation == "explore" and not intent.dish_preference and not intent.requested_items
             and not intent.cuisine and intent.budget is None and intent.max_eta_minutes is None
             and intent.diet is None and intent.allergens is None and intent.spice_preference is None
