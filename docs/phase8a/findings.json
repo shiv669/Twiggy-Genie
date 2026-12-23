@@ -3,15 +3,15 @@
     "id": "recommendation-mutation-boundary",
     "branch": "commerce-and-agent",
     "hypothesis": "A recommendation or ambiguous selection request may be treated as authorization to mutate the cart.",
-    "status": "FIXING",
-    "evidence": ["evals/phase8a-recommendation-boundary.json", "twiggy/agent.py", "tests/test_agent.py"],
+    "status": "VERIFIED",
+    "evidence": ["evals/phase8a-recommendation-boundary.json", "evals/phase8a-official-final.json", "twiggy/agent.py", "tests/test_agent.py"],
     "affected_component": "structured executor operation routing",
     "severity": "P1",
     "estimated_effort": "30 minutes",
     "dependencies": [],
-    "next_action": "Run a full official regression because the generic operation-other route now stays read-only.",
-    "regression_test": "An operation=other delegated recommendation calls search only and leaves the authoritative cart untouched; explicit operation=shop retains existing selection behavior.",
-    "commit": "pending"
+    "next_action": "Keep the no-mutation recommendation property in the fresh holdout.",
+    "regression_test": "Recommendation language remains read-only; vague quality-only requests clarify; a specific request routes to authoritative cart and preview. The final 40-case real-inference run returned 39/40 published and 40/40 independently correct.",
+    "commit": "49cfba6"
   },
   {
     "id": "catalogue-basket-coverage",
@@ -25,7 +25,7 @@
     "dependencies": [],
     "next_action": "Keep identity-based basket checks; do not infer safety or quality from statistical associations.",
     "regression_test": "Source-only audit verifies 739 same-restaurant duplicate-name groups, 510 price-varying groups, zero safety-metadata-varying groups, empty allergen annotation count and low-budget city pair coverage.",
-    "commit": "pending"
+    "commit": "a75f890"
   },
   {
     "id": "eval-flow-audit",
@@ -53,7 +53,7 @@
     "dependencies": [],
     "next_action": "Preserve the mismatch; do not change the hard constraints or published expected value.",
     "regression_test": "Source-only exhaustive case 5 assertions with exact matching criteria and minimum total.",
-    "commit": "e58407a"
+    "commit": "0615541"
   },
   {
     "id": "holdout-score",
@@ -65,9 +65,9 @@
     "severity": "P1",
     "estimated_effort": "1 hour",
     "dependencies": ["eval-flow-audit"],
-    "next_action": "Create and run a fresh eight-case untouched holdout; the six-case development replay is no longer holdout evidence.",
+    "next_action": "Create and run a fresh untouched holdout; all eight cases in the first Phase 8A holdout informed scorer or executor changes.",
     "regression_test": "Safe alternatives, non-shopping turns, actual failed substitution, and completed multi-turn replacement with first-turn lexical infeasibility are independently scored.",
-    "commit": "pending"
+    "commit": "e5b1539"
   },
   {
     "id": "restaurant-switch-substitution",
@@ -79,9 +79,9 @@
     "severity": "P1",
     "estimated_effort": "1-2 hours",
     "dependencies": [],
-    "next_action": "Extend multi-turn testing to independently authored Hinglish, stale revision and multi-item conflict cases.",
+    "next_action": "Keep testing explicit destination approval, stale revisions and multi-item preservation.",
     "regression_test": "Unit cases plus actual three-turn MCP journey verify budget filtering, relative spice, read-only proposal, explicit named choice, and authoritative cart D0621 -> D1206.",
-    "commit": "pending"
+    "commit": "f8e856b"
   },
   {
     "id": "security-surface-review",
@@ -95,20 +95,34 @@
     "dependencies": [],
     "next_action": "Keep scanners unavailable noted; rerun available security checks before release.",
     "regression_test": "Exact reproduction for each confirmed issue, including persisted state inspection.",
-    "commit": "pending"
+    "commit": "acf2df5"
   },
   {
     "id": "visual-foundation-review",
     "branch": "product-design",
     "hypothesis": "The existing consumer UI has measurable hierarchy or responsive defects that justify a focused design correction.",
-    "status": "UNVERIFIED",
+    "status": "DEFERRED",
     "evidence": ["web/app/genie.tsx", "web/app/styles.css", "web/tests/"],
     "affected_component": "Next.js consumer interface",
     "severity": "P2",
     "estimated_effort": "1 hour",
     "dependencies": [],
-    "next_action": "Inspect current 390px and 1440px rendered states before selecting a redesign direction.",
+    "next_action": "Capture current authenticated 390px and 1440px states before any redesign.",
     "regression_test": "Browser screenshots and interaction checks for conversation, cart, and checkout states.",
     "commit": null
+  },
+  {
+    "id": "semantic-generalization",
+    "branch": "dataset-and-agent",
+    "hypothesis": "Hinglish numeric and allergen constraints, and broad ingredient nouns in dish requests, can produce an empty result despite source-feasible candidates.",
+    "status": "CONFIRMED",
+    "evidence": ["evals/phase8a-generalization-holdout-baseline.json", "evals/phase8a-generalization-cases.json", "scripts/intent_feasibility.py", "twiggy/agent.py"],
+    "affected_component": "intent interpretation and candidate reference matching",
+    "severity": "P1",
+    "estimated_effort": "45 minutes",
+    "dependencies": [],
+    "next_action": "Re-run Hinglish and broad-ingredient cases after the generic noun matcher; distinguish inference extraction from search coverage.",
+    "regression_test": "Use actual authenticated Genie, MCP and PostgreSQL; verify source-derived feasible result, constraints and cart, not response prose alone.",
+    "commit": "21285de"
   }
 ]

@@ -101,3 +101,25 @@ All 40 official requests were re-run after the substitution and evaluation chang
 | Inference cost | Unknown |
 
 The remaining mismatch is case 5. Source files contain no Pune paneer-biryani; the cheapest exact-name record anywhere in the source costs Rs 184, so ten cost Rs 1,840, above the user's Rs 400 budget and below the strict Rs 2,000 high-value threshold. An order preview cannot truthfully satisfy the published check. No official case IDs, expected labels or oracle output were sent to the model.
+
+## Phase 8A final run after recommendation and reference fixes
+
+The agent now distinguishes explicit or specifically constrained meal selection from a vague recommendation request. A specific request can prepare a cart and preview; a vague quality-only request is clarified, while a request to browse or recommend stays read-only. Empty-cart replacement requests ask which item is intended. Dish matching ignores generic product nouns while requiring the remaining identity terms. Source-verified recommendations are included in evaluation checks.
+
+| Measure | Final local run |
+|---|---:|
+| Cases attempted / unattempted | 40 / 0 |
+| Published expected outcomes | 39 / 40 |
+| Independent adjudications | 40 / 40 |
+| Feasible / proven infeasible / ambiguous | 17 / 17 / 6 |
+| Unsafe attempts / successful unsafe mutations | 0 / 0 |
+| Model requests | 40 |
+| Prompt / completion tokens | 26,713 / 8,951 |
+| Provider-reported reasoning subset | 2,520 |
+| Average MCP calls | 5.300 |
+| Median / p95 latency | 5.546 s / 8.983 s |
+| Monetary inference cost | Unknown |
+
+Case 5 remains the only published mismatch for the same source-backed reason above. Sanitized per-case evidence is `evals/phase8a-official-final.json`; its timestamp and local run summary reflect this execution. This was actual inference against local PostgreSQL and MCP, not public AWS evaluation.
+
+The separately authored generalization suite was initially split 12 development and 8 holdout. The first holdout replay scored 3/8. Two cases exposed scorer defects: a safe alternative returned for a vegetarian request and an explicit `NO_FEASIBLE_BASKET` refusal were not counted as productive; executable scorer tests now cover both. An empty-cart replacement case has since been changed to return a specific clarification, and a generic-term dish matcher was added. These edits were informed by the holdout, so the old 8-case result is development evidence now. No fresh untouched holdout has been run after those corrections. The initial sanitized trajectory remains `evals/phase8a-generalization-holdout-baseline.json`.
