@@ -22,7 +22,8 @@ from mcp.server.transport_security import TransportSecuritySettings
 from genie import router as genie_router
 from groups import (create_group, create_invitation, join_group, list_groups,
                     list_members, leave_group, mutate_group_item, remove_member,
-                    revoke_invitation, view_group)
+                    revoke_invitation, view_group, preview_group_order,
+                    acknowledge_group_high_value, place_group_order)
 
 
 hosts = [entry.strip() for entry in os.getenv('MCP_ALLOWED_HOSTS', '').split(',') if entry.strip()]
@@ -151,6 +152,16 @@ class GroupItemInput(StrictModel):
         if value not in {'add', 'set', 'remove', 'replace', 'clear_mine'}:
             raise ValueError('unsupported group item action')
         return value
+
+
+class GroupHighValueInput(StrictModel):
+    confirmation_id: str = Field(min_length=1, max_length=200)
+    acknowledged_total_rupees: int = Field(ge=2001, le=100000)
+
+
+class GroupPlaceInput(StrictModel):
+    confirmation_id: str = Field(min_length=1, max_length=200)
+    high_value_confirmation_id: str | None = Field(default=None, min_length=1, max_length=200)
 
 
 def current_auth(authorization: Annotated[str | None, Header()] = None):
@@ -375,6 +386,22 @@ def group_members(group_id: str, auth: Auth):
 @app.post('/api/groups/{group_id}/items')
 def group_item(group_id: str, data: GroupItemInput, auth: Auth):
     return mutate_group_item(group_id, auth[0], **data.model_dump())
+
+
+@app.post('/api/groups/{group_id}/preview')
+def group_preview(group_id: str, auth: Auth):
+    return preview_group_order(auth[0], group_id)
+
+
+@app.post('/api/group-orders/high-value-confirmation')
+def group_high_value(data: GroupHighValueInput, auth: Auth):
+    return acknowledge_group_high_value(
+        auth[0], data.confirmation_id, data.acknowledged_total_rupees)
+
+
+@app.post('/api/group-orders/place')
+def group_place(data: GroupPlaceInput, auth: Auth):
+    return place_group_order(auth[0], data.confirmation_id, data.high_value_confirmation_id)
 
 
 @app.delete('/api/groups/{group_id}/members/me')
