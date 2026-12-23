@@ -82,6 +82,10 @@ async def main():
                              (accelerated, order_id, owner))
                 conn.execute("UPDATE order_status_history SET changed_at=%s WHERE order_id=%s AND status='placed'",
                              (accelerated, order_id))
+            private_stream = await web.get(f"/api/genie/orders/{order_id}/events", headers=b)
+            assert private_stream.status_code == 200
+            assert "ORDER_NOT_FOUND" in private_stream.text
+            assert "PLACED" not in private_stream.text and order_id not in private_stream.text
             seen = []
             async with web.stream("GET", f"/api/genie/orders/{order_id}/events", headers=a) as stream:
                 stream.raise_for_status()
@@ -99,6 +103,17 @@ async def main():
                             break
                         event_name = None
             assert seen == ["PLACED", "ACCEPTED", "CANCELLED"], seen
+            replayed = []
+            async with web.stream("GET", f"/api/genie/orders/{order_id}/events", headers=a) as stream:
+                stream.raise_for_status()
+                event_name = None
+                async for line in stream.aiter_lines():
+                    if line.startswith("event: "):
+                        event_name = line[7:]
+                    if line.startswith("data: ") and event_name == "order_status":
+                        replayed.append(json.loads(line[6:])["status"])
+                        event_name = None
+            assert replayed == seen, replayed
 
         reset = await web.put("/api/genie/preferences", headers=a,
                               json={"enabled": False, "reset": True})
@@ -109,7 +124,8 @@ async def main():
         assert restored.json()["source_order_count"] == 0
         print(json.dumps({"preference_order_source": "actual placed order through MCP and consent API",
             "cross_user_isolation": "passed", "reset_cutoff": "passed",
-            "order_status_events": seen, "weather_live": weather_live,
+            "order_status_events": seen, "reconnect_replay": replayed,
+            "cross_user_stream": "rejected", "weather_live": weather_live,
             "weather_fallback_valid": context.get("weather") is None,
             "context_city": "Bengaluru", "order": "simulated and cancelled"}))
 
