@@ -1,13 +1,13 @@
 ﻿{
     "url":  "https://twiggy-genie-api.ahrd9t8xc4ys6.ap-southeast-2.cs.amazonlightsail.com/",
-    "deployedAt":  "2026-12-23T19:10:35.1893955Z",
-    "webImage":  ":twiggy-genie-api.web-211d5022f1c9.8",
+    "deployedAt":  "2026-12-23T20:31:51.4583019Z",
+    "webImage":  ":twiggy-genie-api.web-9abb3e77fcfa.18",
     "region":  "ap-southeast-2",
-    "apiImage":  ":twiggy-genie-api.twiggy-211d5022f1c9.7",
-    "sourceCommit":  "211d5022f1c97fe83466603f8165f8555218ae83",
+    "apiImage":  ":twiggy-genie-api.twiggy-9abb3e77fcfa.17",
+    "sourceCommit":  "9abb3e77fcfab74d2dd4f3225e4407b3ec3ecbba",
     "service":  "twiggy-genie-api",
-    "previousDeploymentVersion":  6,
-    "deploymentVersion":  8,
+    "previousDeploymentVersion":  14,
+    "deploymentVersion":  16,
     "account":  "642804682752",
     "database":  "twiggy-genie-db"
 }
