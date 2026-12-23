@@ -14,7 +14,7 @@ Set-Location (Resolve-Path (Join-Path $PSScriptRoot '..'))
 $commit = (git rev-parse HEAD).Trim()
 $pending = @(git status --porcelain | Where-Object { $_ -notmatch 'aws/deployment\.json$' })
 if ($LASTEXITCODE -ne 0 -or $pending.Count -gt 0) { throw 'Commit and review all source changes before deployment' }
-$imageCommit = (git rev-list -1 HEAD -- Dockerfile requirements-linux.lock src scripts migrations twiggy_genie_v1 certs).Trim()
+$imageCommit = (git rev-list -1 HEAD -- Dockerfile requirements-linux.lock src scripts migrations twiggy twiggy_genie_v1 certs web).Trim()
 $version = $imageCommit.Substring(0,12)
 $plugin = Join-Path (Get-Location) 'tools\lightsailctl.exe'
 if (-not (Test-Path $plugin)) { throw 'Download official lightsailctl into tools\lightsailctl.exe first' }
@@ -104,6 +104,19 @@ if (-not $image) {
     $image = @($published.containerImages | Where-Object { $_.image -like "*:twiggy-genie-api.twiggy-$version.*" } | Select-Object -First 1).image
     if (-not $image) { throw 'Uploaded image not found in Lightsail image registry' }
 }
+$webImage = @($published.containerImages | Where-Object { $_.image -like "*:twiggy-genie-web.web-$version.*" } | Select-Object -First 1).image
+if (-not $webImage) {
+    Push-Location (Join-Path (Get-Location) 'web')
+    try {
+        docker build --file Dockerfile --tag "twiggy-genie-web:$version" . > $null
+        if ($LASTEXITCODE -ne 0) { throw 'Web Docker build failed' }
+    } finally { Pop-Location }
+    & aws lightsail push-container-image --region $region --service-name $serviceName --label "web-$version" --image "twiggy-genie-web:$version" > $null
+    if ($LASTEXITCODE -ne 0) { throw 'Web image push failed' }
+    $published = aws lightsail get-container-images --region $region --service-name $serviceName --output json | ConvertFrom-Json
+    $webImage = @($published.containerImages | Where-Object { $_.image -like "*:twiggy-genie-web.web-$version.*" } | Select-Object -First 1).image
+    if (-not $webImage) { throw 'Uploaded web image not found in Lightsail image registry' }
+}
 $common = @{PORT='8000';TWIGGY_ENV='production';PGSSLROOTCERT='/app/certs/rds-ap-southeast-2.crt'}
 $masterEnv = $common.Clone()
 $masterEnv.DATABASE_URL = "postgresql://twiggyadmin:$master@${dbHost}:5432/twiggy"
@@ -133,13 +146,29 @@ if (-not $apiAlreadyPresent) {
 }
 $application = $common.Clone()
 $application.DATABASE_URL = "postgresql://twiggy_app:$appPassword@${dbHost}:5432/twiggy"
-$application.MCP_ALLOWED_HOSTS = $hostName
-$application.MCP_ALLOWED_ORIGINS = 'http://localhost:6274,http://127.0.0.1:6274'
-if (-not $apiAlreadyPresent -or $latest.containers.api.image -ne $image) {
+$application.MCP_ALLOWED_HOSTS = 'localhost:8000,127.0.0.1:8000'
+$origin = $publicUrl.TrimEnd('/')
+$clientOrigins = "$origin,http://localhost:6274,http://127.0.0.1:6274"
+$application.MCP_ALLOWED_ORIGINS = $clientOrigins
+$application.GENIE_MCP_URL = 'http://127.0.0.1:8000/mcp'
+$application.WEATHER_ENABLED = 'false'
+$frontend = @{
+    NODE_ENV='production'; PORT='3000'; GENIE_BACKEND_URL='http://localhost:8000';
+    WEB_ORIGIN=$origin; MCP_CLIENT_ORIGINS=$clientOrigins
+}
+$history = aws lightsail get-container-service-deployments --region $region --service-name $serviceName --output json | ConvertFrom-Json
+if ($LASTEXITCODE -ne 0) { throw 'Could not inspect Twiggy deployments before update' }
+$previousDeployment = @($history.deployments | Where-Object { $_.state -eq 'ACTIVE' -and $_.publicEndpoint } | Sort-Object version -Descending | Select-Object -First 1)[0]
+if ($apiAlreadyPresent -and -not $previousDeployment) { throw 'No active public deployment is available for rollback' }
+$webAlreadyPresent = $latest -and $latest.containers.web -and $latest.containers.web.image -eq $webImage
+if (-not $apiAlreadyPresent -or $latest.containers.api.image -ne $image -or -not $webAlreadyPresent) {
     Invoke-LightsailJson 'create-container-service-deployment' @{
         serviceName=$serviceName;
-        containers=@{api=@{image=$image;environment=$application;ports=@{'8000'='HTTP'}}};
-        publicEndpoint=@{containerName='api';containerPort=8000;healthCheck=@{
+        containers=@{
+            web=@{image=$webImage;environment=$frontend;ports=@{'3000'='HTTP'}};
+            api=@{image=$image;environment=$application;ports=@{'8000'='HTTP'}}
+        };
+        publicEndpoint=@{containerName='web';containerPort=3000;healthCheck=@{
             healthyThreshold=2;unhealthyThreshold=2;timeoutSeconds=5;intervalSeconds=10;
             path='/ready';successCodes='200'}}
     }
@@ -157,7 +186,13 @@ for ($attempt=0; $attempt -lt 60; $attempt++) {
     Start-Sleep -Seconds 10
 }
 if (-not $ready) { throw 'Public readiness did not pass within ten minutes; inspect Twiggy logs' }
+$active = aws lightsail get-container-service-deployments --region $region --service-name $serviceName --query 'sort_by(deployments,&version)[-1].version' --output text
+if ($LASTEXITCODE -ne 0) { throw 'Deployment is ready but its version could not be recorded' }
+$previousVersion = $null
+if ($previousDeployment) { $previousVersion = $previousDeployment.version }
 $evidence = @{account=$account;region=$region;service=$serviceName;database=$databaseName;
-    sourceCommit=$commit;image=$image;url=$publicUrl;deployedAt=(Get-Date).ToUniversalTime().ToString('o')}
+    sourceCommit=$commit;apiImage=$image;webImage=$webImage;url=$publicUrl;
+    previousDeploymentVersion=$previousVersion;deploymentVersion=[int]$active;
+    deployedAt=(Get-Date).ToUniversalTime().ToString('o')}
 $evidence | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $PSScriptRoot 'deployment.json') -Encoding UTF8
-Write-Output "TWIGGY_DEPLOYED $publicUrl source=$commit image=$image"
+Write-Output "TWIGGY_DEPLOYED $publicUrl source=$commit api=$image web=$webImage rollback=$($previousDeployment.version)"

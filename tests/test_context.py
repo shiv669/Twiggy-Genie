@@ -1,6 +1,12 @@
 from datetime import datetime, timezone
 
 from src.context import recommendation_context
+from src.context import weather_for_city
+
+
+def test_weather_fetch_is_disabled_by_default(monkeypatch):
+    monkeypatch.delenv("WEATHER_ENABLED", raising=False)
+    assert weather_for_city("city-without-database-lookup") is None
 
 
 def test_local_time_is_explicit_and_weather_is_only_context():

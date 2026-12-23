@@ -8,6 +8,7 @@
     "start": "next start",
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
+    "test:mcp-proxy": "node scripts/mcp-proxy-contract.mjs",
     "test:e2e": "playwright test",
     "build:apps": "node scripts/build-mcp-app.mjs"
   },

@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import os
 import time
 from datetime import datetime
 from urllib.parse import urlencode
@@ -55,6 +56,9 @@ def _fetch_weather(city: str, point: tuple[float, float], timeout: float) -> dic
 
 
 def weather_for_city(city: str, timeout: float = 2.5, now: float | None = None) -> dict | None:
+    enabled = os.getenv("WEATHER_ENABLED", "false").strip().casefold() in {"1", "true", "yes"}
+    if not enabled:
+        return None
     key = city.strip().casefold()
     moment = time.monotonic() if now is None else now
     cached = _weather_cache.get(key)

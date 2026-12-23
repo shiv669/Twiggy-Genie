@@ -16,7 +16,7 @@ async function proxy(request: NextRequest, context: { params: Promise<{ path: st
   const mutation = request.method !== "GET" && request.method !== "HEAD";
   const scheme = request.headers.get("x-forwarded-proto")?.split(",")[0]?.trim() ?? request.nextUrl.protocol.slice(0, -1);
   const expectedOrigin = process.env.WEB_ORIGIN ?? `${scheme}://${request.headers.get("host")}`;
-  if (mutation && request.headers.get("origin") !== expectedOrigin) {
+  if (mutation && route !== "eval/token" && request.headers.get("origin") !== expectedOrigin) {
     return NextResponse.json({ code: "ORIGIN_REJECTED" }, { status: 403 });
   }
 
@@ -55,6 +55,23 @@ async function proxy(request: NextRequest, context: { params: Promise<{ path: st
     answer.cookies.set(cookieName, "", { httpOnly: true, secure: process.env.NODE_ENV === "production",
       sameSite: "strict", path: "/", maxAge: 0 });
     return answer;
+  }
+  if (route === "eval/token" && request.method === "POST") {
+    let body: string;
+    try {
+      body = await request.text();
+      if (body.length > 16000) return NextResponse.json({ code: "REQUEST_TOO_LARGE" }, { status: 413 });
+      JSON.parse(body);
+    } catch {
+      return NextResponse.json({ code: "INVALID_REQUEST" }, { status: 400 });
+    }
+    const response = await fetch(`${backend}/api/eval/token`, {
+      method: "POST", headers: { "content-type": "application/json" }, body,
+      cache: "no-store", signal: AbortSignal.timeout(20000),
+    }).catch(() => null);
+    if (!response) return NextResponse.json({ code: "SERVICE_UNAVAILABLE" }, { status: 503 });
+    const value = await response.json().catch(() => ({ code: "INVALID_BACKEND_RESPONSE" }));
+    return NextResponse.json(value, { status: response.status, headers: { "cache-control": "no-store" } });
   }
   if (!token) return NextResponse.json({ code: "UNAUTHORIZED" }, { status: 401 });
 
