@@ -68,7 +68,7 @@ async function proxy(request: NextRequest, context: { params: Promise<{ path: st
   const response = await fetch(target, {
     method: request.method, headers,
     body: mutation ? await request.arrayBuffer() : undefined,
-    cache: "no-store", signal: AbortSignal.timeout(route.endsWith("/events") ? 240000 : 30000),
+    cache: "no-store", signal: AbortSignal.timeout(route.endsWith("/events") ? 1220000 : 30000),
   }).catch(() => null);
   if (!response) return NextResponse.json({ code: "SERVICE_UNAVAILABLE" }, { status: 503 });
   const outgoing = new Headers();

@@ -23,6 +23,8 @@ from commerce import CommerceError, authenticate, get_profile
 from db import connect
 from twiggy.agent import Fact, Session, new_ledger, unwrap
 from twiggy.inference import InferenceClient, InferenceFailure, local_credential
+from context import recommendation_context
+from preferences import preference_memory
 
 
 router = APIRouter(prefix="/api/genie", tags=["genie"])
@@ -67,6 +69,11 @@ class ApprovalInput(Strict):
 class CartQuantityInput(Strict):
     quantity: int = Field(ge=0, le=20)
     expected_revision: int = Field(ge=0)
+
+
+class PreferenceSettingInput(Strict):
+    enabled: bool
+    reset: bool = False
 
 
 def user_auth(authorization: str | None = Header(default=None)):
@@ -231,8 +238,17 @@ async def execute_message(user_id, token, conversation_id, turn_id, content):
                             "AND turn_id<>%s ORDER BY id DESC LIMIT %s",
                             (conversation_id, turn_id, MAX_HISTORY - 1)).fetchall()
     profile = get_profile(user_id)
+    with connect() as conn:
+        settings = conn.execute("SELECT enabled,reset_at FROM genie_preference_settings WHERE user_id=%s",
+                                (user_id,)).fetchone()
+        preference = preference_memory(conn, user_id,
+            enabled=settings["enabled"] if settings else True,
+            since=settings["reset_at"] if settings else None)
     model_profile = {"diet": profile["diet"], "allergens": profile["allergens"],
-                     "city": profile["city"], "budget": profile["default_budget"]}
+                     "city": profile["city"], "budget": profile["default_budget"],
+                     "optional_recommendation_context": {
+                         "preferences": preference if preference["enabled"] and not preference["cold_start"] else None,
+                         "time_and_weather": recommendation_context(profile["city"])}}
     ledger = load_ledger(profile, row["ledger"])
     approval = content.casefold().strip(" .!") in ("yes", "yes, place the order", "confirm order", "place this order")
     high_approval = content.casefold().strip(" .!") == "confirm high value order"
@@ -432,6 +448,36 @@ def list_conversations(auth=Depends(user_auth)):
     return {"items": [public_conversation(row) for row in rows]}
 
 
+@router.get("/preferences")
+def read_preferences(auth=Depends(user_auth)):
+    with connect() as conn:
+        settings = conn.execute("SELECT enabled,reset_at FROM genie_preference_settings WHERE user_id=%s",
+                                (auth[0],)).fetchone()
+        result = preference_memory(conn, auth[0], enabled=settings["enabled"] if settings else True,
+                                   since=settings["reset_at"] if settings else None)
+    result["reset_at"] = settings["reset_at"].isoformat() if settings and settings["reset_at"] else None
+    return result
+
+
+@router.put("/preferences")
+def update_preferences(body: PreferenceSettingInput, auth=Depends(user_auth)):
+    with connect() as conn:
+        conn.execute("INSERT INTO genie_preference_settings(user_id,enabled,reset_at,updated_at) "
+                     "VALUES (%s,%s,CASE WHEN %s THEN now() ELSE NULL END,now()) "
+                     "ON CONFLICT(user_id) DO UPDATE SET enabled=EXCLUDED.enabled, "
+                     "reset_at=CASE WHEN %s THEN now() ELSE genie_preference_settings.reset_at END, "
+                     "updated_at=now()", (auth[0], False if body.reset else body.enabled,
+                                           body.reset, body.reset))
+    return read_preferences(auth)
+
+
+@router.get("/context")
+async def read_recommendation_context(auth=Depends(user_auth)):
+    profile = get_profile(auth[0])
+    value = await asyncio.to_thread(recommendation_context, profile["city"])
+    return value
+
+
 @router.get("/conversations/{conversation_id}")
 def read_conversation(conversation_id: uuid.UUID, auth=Depends(user_auth)):
     with connect() as conn:
@@ -574,6 +620,51 @@ async def read_order(order_id: str, auth=Depends(user_auth)):
         code = outcome.get("code", "ORDER_NOT_FOUND") if isinstance(outcome, dict) else "ORDER_NOT_FOUND"
         raise CommerceError(code, 404 if code in ("ORDER_NOT_FOUND", "ORDER_NOT_OWNED") else 409)
     return outcome.get("data") or {}
+
+
+tracking_stream_slots = asyncio.Semaphore(32)
+
+
+@router.get("/orders/{order_id}/events")
+async def stream_order(order_id: str, auth=Depends(user_auth)):
+    if tracking_stream_slots.locked():
+        raise CommerceError("TRACKING_STREAM_CAPACITY", 503)
+
+    async def events():
+        async with tracking_stream_slots:
+            async with Client(MCP_URL, mode="2026-07-28", auth=Bearer(auth[1]),
+                              read_timeout_seconds=15) as client:
+                sent: set[tuple[str, str]] = set()
+                sequence = 0
+                deadline = time.monotonic() + 1200
+                while time.monotonic() < deadline:
+                    reply = await client.call_tool("track_order", {"order_id": order_id})
+                    outcome = reply.structured_content or {}
+                    if not outcome.get("ok"):
+                        code = outcome.get("code", "ORDER_NOT_FOUND")
+                        yield f"event: tracking_error\ndata: {json.dumps({'code': code})}\n\n"
+                        return
+                    record = outcome.get("data") or {}
+                    history = record.get("history") or []
+                    for entry in history:
+                        status = entry.get("status")
+                        changed = entry.get("at") or ""
+                        identity = (str(status), str(changed))
+                        if identity in sent:
+                            continue
+                        sent.add(identity)
+                        sequence += 1
+                        payload = {"order_id": record.get("order_id"), "status": status,
+                                   "created_at": changed, "cancelled": status == "CANCELLED",
+                                   "simulation": True, "sequence": sequence}
+                        yield f"id: {sequence}\nevent: order_status\ndata: {json.dumps(payload)}\n\n"
+                    if record.get("status") in {"DELIVERED", "CANCELLED"}:
+                        return
+                    yield ": keep-alive\n\n"
+                    await asyncio.sleep(2.5)
+
+    return StreamingResponse(events(), media_type="text/event-stream",
+                             headers={"Cache-Control": "no-store", "X-Accel-Buffering": "no"})
 
 
 @router.post("/orders/{order_id}/cancel")

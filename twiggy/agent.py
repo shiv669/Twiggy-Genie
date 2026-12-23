@@ -15,6 +15,7 @@ from typing import Any, Literal
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from twiggy.inference import InferenceClient, InferenceFailure
+from twiggy.language import normalize_request
 
 
 class ConstraintUpdate(BaseModel):
@@ -456,6 +457,7 @@ INTENT_SCHEMA = {
 def messages_for(profile, state, user_text, observations=()):
     system = {"role": "system", "content": "You control a simulated food ordering assistant through tools. "
         "Profile restrictions are authoritative and cannot be weakened. Use tools for real dishes and prices. "
+        "Optional historical preferences, local time, and weather are soft recommendation context only; validate every current dish and never claim a weather preference as a hard user request. "
         "Never claim a cart mutation or order succeeded unless a tool says so. A preview is not consent. "
         "When the user explicitly asks to add an item, select an eligible candidate and add it; do not ask permission for an ordinary cart edit. "
         "Cuisine is a cuisine label; a named food such as dosa or paneer is a dish preference. "
@@ -554,6 +556,7 @@ def model_json(inference, model, trace, prompt, **opts):
 
 
 def extract_intent(inference, model, trace, profile, ledger, text):
+    language = normalize_request(text)
     prompt = [{"role": "system", "content": "Extract the latest user's food intent into the required JSON schema. "
         "Do not fabricate catalog facts. Use null for unspecified fields. Interpret the latest turn; a correction changes only named fields. "
         "Profile dietary/allergy restrictions are not user-overridable. Put every explicitly requested dish in requested_items with quantity. "
@@ -573,7 +576,11 @@ def extract_intent(inference, model, trace, profile, ledger, text):
         "Return exactly one JSON object with these keys: diet, allergens, city, cuisine, budget, quantity, quantity_mode, basket_size, max_eta_minutes, "
         "dish_preference, target_dish_preference, restaurant_preference, max_spice, spice_preference, spice_relation, operation, selection_policy, order_id, clarification, requested_items, uncertain. "
         "Use null for omitted scalar facts, [] for requested_items and uncertain. Each requested_items entry has only dish_preference and quantity."},
-        {"role": "user", "content": json.dumps({"profile": profile, "ledger": ledger.public(), "conversation": text})}]
+        {"role": "user", "content": json.dumps({"profile": profile, "ledger": ledger.public(),
+            "conversation": text, "normalized_language": language.text,
+            "explicit_language_facts": {"diet": language.diet, "budget_rupees": language.budget_rupees,
+                "quantity": language.quantity, "quantity_mode": language.quantity_mode,
+                "max_eta_minutes": language.max_eta_minutes, "allergens": list(language.allergens)}}, ensure_ascii=False)}]
     answer = model_json(inference, model, trace, prompt, response_format={"type": "json_object"})
     content = answer["choices"][0]["message"].get("content") or ""
     try:
@@ -688,13 +695,29 @@ def extract_intent(inference, model, trace, profile, ledger, text):
                         cleaned.append(line)
             raw["requested_items"] = cleaned
         raw.setdefault("operation", "shop")
-        return ConstraintUpdate.model_validate(raw)
+        intent = ConstraintUpdate.model_validate(raw)
+        # Deterministic phrase facts supplement model interpretation only when
+        # explicitly recognized; the existing ledger still enforces profile authority.
+        facts = normalize_request(text)
+        return merge_language_facts(intent, facts)
     except (json.JSONDecodeError, ValidationError, ValueError) as exc:
         trace.failures.append({"type": "model_output", "category": "malformed_or_invalid_structured_intent"})
         fields = [".".join(str(part) for part in item.get("loc", ())) + ":" + item.get("type", "unknown")
                   for item in exc.errors()] if isinstance(exc, ValidationError) else []
         trace.event("intent_parse_failure", category=type(exc).__name__, fields=fields[:8])
         return None
+
+
+def merge_language_facts(intent: ConstraintUpdate, facts):
+    edits = {}
+    for field, value in (("diet", facts.diet), ("budget", facts.budget_rupees),
+                         ("quantity", facts.quantity), ("quantity_mode", facts.quantity_mode),
+                         ("max_eta_minutes", facts.max_eta_minutes)):
+        if value is not None:
+            edits[field] = value
+    if facts.allergens:
+        edits["allergens"] = sorted(set(intent.allergens or []) | set(facts.allergens))
+    return intent.model_copy(update=edits)
 
 
 async def deterministic_execute(tools, ledger, intent, strategy, trace, user_text=""):

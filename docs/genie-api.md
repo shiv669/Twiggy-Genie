@@ -19,8 +19,12 @@ All routes below require `Authorization: Bearer <user-token>` from normal sign i
 | GET | `/api/genie/conversations/{id}/review` | Read the public pending review. |
 | POST | `/api/genie/conversations/{id}/reviews/{review_id}/confirm` | Separate user decision; body `{ "cart_revision": 3, "total_rupees": 420 }`. |
 | POST | `/api/genie/conversations/{id}/reviews/{review_id}/confirm-high-value` | Additional decision above Rs 2,000, with the same exact body. |
+| GET | `/api/genie/preferences` | On-demand summary from the authenticated user's non-cancelled orders. It has no diet/allergen authority. |
+| PUT | `/api/genie/preferences` | `{ "enabled": false }` disables; `{ "enabled": false, "reset": true }` disables and sets a history cutoff. Re-enable only uses later orders. |
+| GET | `/api/genie/context` | City-local time and optional timestamped weather observation; both are soft recommendation context. |
 | PATCH | `/api/genie/conversations/{id}/cart/items/{dish_id}` | Set quantity with `{ "quantity": 0..20, "expected_revision": 4 }`; zero removes. The handler calls MCP `add_to_cart` and rejects stale revisions. |
 | GET | `/api/genie/orders/{order_id}` | Owner-scoped tracking through MCP `track_order`. |
+| GET | `/api/genie/orders/{order_id}/events` | Owner-scoped SSE of MCP-observed persisted lifecycle transitions; capped per process and ends on terminal state or after 20 minutes. |
 | POST | `/api/genie/orders/{order_id}/cancel` | Owner-scoped cancellation through MCP `cancel_order`. |
 
 The application review ID is public to its authenticated owner. The commerce confirmation token is held only in process memory. Each preview also returns a durable, user-scoped operation reference derived from the PostgreSQL preview row. The required `track_order` tool accepts either the traditional `order_id` or this optional `operation_id`. It returns `NOT_PLACED` if no order is linked; it never creates an order. If MCP placement committed but the Genie process died before writing its conversation receipt, a retry checks that reference through MCP, records the original order and returns its actual receipt. After a normal restart with no placed order, a pending review reports `requires_fresh_preview` and cannot be placed; call `POST .../review` again. Repeating an approval for an already placed review returns the same order ID and creates no second order.
@@ -32,6 +36,12 @@ Each SSE record has an `id`, `event`, and JSON `data` containing `turn_id` and `
 A Next.js client should consume SSE using `fetch` with an `Authorization` header. Browser `EventSource` cannot supply that header. The client should treat `cart_updated` and `/state` as structured commerce state, `preview_ready` as a prompt to fetch the review, and `turn_completed` as a signal to read the durable turn outcome. It should never parse prices or authorization from prose. Allow a specific frontend origin through `GENIE_ALLOWED_ORIGINS`; wildcard credentialed CORS is not configured.
 
 The local consumer app in `web/` uses a same-origin Next.js proxy instead of exposing a bearer to client JavaScript. Registration and login set a `HttpOnly`, `SameSite=Strict` cookie. The proxy forwards the token only server-side, rejects cross-origin mutation requests, and streams SSE bodies. A browser reload observes an existing active turn and resumes its event stream without submitting another message. Cart edits, previews, placement, tracking and cancellation all use the official MCP client from the authenticated Genie service.
+
+Preference memory is derived at read time from that user's non-cancelled order rows. Dish identity remains the stable catalogue ID. Reset stores a timestamp cutoff and disables memory; re-enabling does not restore older orders. No allergy or diet inference is made. Memory is recommendation-only, and current profile restrictions and catalogue checks remain authoritative.
+
+Time uses `Asia/Kolkata` for supported Indian cities. Weather uses the restaurant-coordinate centroid and Open-Meteo current temperature, precipitation and weather code with a 2.5-second timeout and 10-minute per-process cache. Provider failure yields `weather: null`. Open-Meteo documents its free API for non-commercial use, rate limits and no uptime guarantee; this local implementation makes no commercial entitlement claim and returns an attribution link. A commercial release must use an appropriate plan.
+
+The order event stream repeatedly calls the authenticated MCP `track_order` tool, publishes actual persisted history entries and closes at `DELIVERED`, `CANCELLED` or the 20-minute bound. It does not predict progress in the browser or call inference. Reconnecting fetches current history and deduplicates transitions by status and timestamp.
 
 ## Local journey
 
