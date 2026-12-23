@@ -2,6 +2,10 @@
 
 Checked 2026-12-23. This records release blockers, not a readiness claim.
 
+## Competition date check
+
+The current [AccioJob rules](https://testingauth.acciojob.com/aiopen/rules.html) and [sample brief schedule](https://testingauth.acciojob.com/aiopen/sample-brief.html) say the Round 2 brief unlocks on Dec 21, submissions close Dec 26 at 11:59 PM IST, and the live link stays available through Jan 31. The working instructions in this project state Dec 27 as the submission deadline. Use the official AccioJob date unless the organizer confirms a different deadline. GitHub's public repository metadata records creation on Dec 22, 2026 at 17:43 UTC, after the published Dec 21 unlock; repository visibility and main branch were verified publicly.
+
 ## Database credential exposure
 
 The read-only AWS preflight returned database connection credentials in Lightsail deployment-history responses for Twiggy deployment versions 1 and 4. The values are not reproduced here or retained in project evidence. Treat both the historical bootstrap/master credential and application-role credential as exposed. Do not create another deployment until both are rotated, the currently active API is updated with the new application credential, the application connection is verified, and old credential access is rejected. Restrict access to the Lightsail deployment history and review AWS audit records for access outside the expected operator session. Historical deployment records may retain their old environment values.
