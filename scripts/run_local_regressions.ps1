@@ -73,6 +73,11 @@ try {
         if ($LASTEXITCODE -ne 0) { throw 'Phase 8B feature acceptance failed' }
     }
     if ($GroupAcceptance) {
+        $env:TWIGGY_GROUP_DB_ACCEPTANCE = '1'
+        Write-Output 'RUN disposable group transaction regression'
+        & $python -m pytest -q tests/test_group_checkout_integration.py
+        Remove-Item Env:TWIGGY_GROUP_DB_ACCEPTANCE -ErrorAction SilentlyContinue
+        if ($LASTEXITCODE -ne 0) { throw 'Group checkout transaction acceptance failed' }
         Write-Output 'RUN scripts/group_api_acceptance.py'
         & $python scripts/group_api_acceptance.py "http://127.0.0.1:$ApiPort"
         if ($LASTEXITCODE -ne 0) { throw 'Group API acceptance failed' }
@@ -221,6 +226,7 @@ try {
     Remove-Item -LiteralPath (Join-Path $repo 'results/genie-receipt-state.json') -ErrorAction SilentlyContinue
     Remove-Item Env:GENIE_TEST_CRASH_AFTER_MCP_PLACEMENT -ErrorAction SilentlyContinue
     Remove-Item Env:GENIE_TEST_MODE -ErrorAction SilentlyContinue
+    Remove-Item Env:TWIGGY_GROUP_DB_ACCEPTANCE -ErrorAction SilentlyContinue
     Pop-Location
     Remove-Item Env:PGPASSWORD -ErrorAction SilentlyContinue
     Remove-Item Env:GENIE_MODEL -ErrorAction SilentlyContinue

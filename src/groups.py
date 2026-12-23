@@ -6,7 +6,7 @@ import uuid
 
 from commerce import (CommerceError, address_snapshot, canonical_hash,
                       persist_order_snapshot, profile_row, token_hash,
-                      validate_items, utc_now)
+                      track_order, validate_items, utc_now)
 from db import connect
 from psycopg.types.json import Jsonb
 from domain import eta_minutes
@@ -229,6 +229,21 @@ def place_group_order(owner_id, confirmation_id, high_value_confirmation_id=None
         if result['total_rupees'] != preview['snapshot']['grand_total_rupees']:
             raise CommerceError('ORDER_DETAILS_CHANGED', 409)
         return result
+
+
+def group_order_by_operation(owner_id, operation_id, clock=utc_now):
+    try:
+        reference = uuid.UUID(str(operation_id))
+    except (ValueError, TypeError, AttributeError):
+        raise CommerceError('INVALID_OPERATION_REFERENCE', 400)
+    with connect() as conn:
+        row = conn.execute(
+            'SELECT o.id FROM group_order_previews p JOIN orders o ON o.group_preview_id=p.id '
+            'WHERE p.id=%s AND p.owner_id=%s AND o.user_id=%s',
+            (reference, owner_id, owner_id)).fetchone()
+    if not row:
+        return {'status': 'NOT_PLACED', 'operation_id': str(reference), 'simulation': True}
+    return track_order(owner_id, row['id'], clock)
 
 
 def create_group(owner_id, budget_rupees=None):

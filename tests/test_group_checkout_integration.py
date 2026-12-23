@@ -109,6 +109,9 @@ def test_group_checkout_is_stale_safe_high_value_and_single_use():
     order = commerce.track_order(owner, placed[0]['order_id'])
     assert order['status'] == 'PLACED'
     assert order['total_rupees'] == review['preview']['grand_total_rupees']
+    recovered = groups.group_order_by_operation(owner, review['operation_id'])
+    assert recovered['order_id'] == order['order_id']
+    assert groups.group_order_by_operation(member, review['operation_id'])['status'] == 'NOT_PLACED'
     with connect() as conn:
         count = conn.execute('SELECT count(*) AS n FROM orders WHERE group_id=%s',
                              (created['group_id'],)).fetchone()['n']

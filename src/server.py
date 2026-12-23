@@ -23,7 +23,8 @@ from genie import router as genie_router
 from groups import (create_group, create_invitation, join_group, list_groups,
                     list_members, leave_group, mutate_group_item, remove_member,
                     revoke_invitation, view_group, preview_group_order,
-                    acknowledge_group_high_value, place_group_order)
+                    acknowledge_group_high_value, place_group_order,
+                    group_order_by_operation)
 
 
 hosts = [entry.strip() for entry in os.getenv('MCP_ALLOWED_HOSTS', '').split(',') if entry.strip()]
@@ -402,6 +403,11 @@ def group_high_value(data: GroupHighValueInput, auth: Auth):
 @app.post('/api/group-orders/place')
 def group_place(data: GroupPlaceInput, auth: Auth):
     return place_group_order(auth[0], data.confirmation_id, data.high_value_confirmation_id)
+
+
+@app.get('/api/group-orders/operations/{operation_id}')
+def group_operation(operation_id: str, auth: Auth):
+    return group_order_by_operation(auth[0], operation_id)
 
 
 @app.delete('/api/groups/{group_id}/members/me')

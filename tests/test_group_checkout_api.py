@@ -24,9 +24,14 @@ def test_group_checkout_routes_use_authenticated_owner_and_strict_inputs(monkeyp
         seen.append(('place', user_id, confirmation_id, extra))
         return {'status': 'ORDER_PLACED', 'order_id': 'order-1'}
 
+    def lookup(user_id, operation_id):
+        seen.append(('lookup', user_id, operation_id))
+        return {'status': 'PLACED', 'order_id': 'order-1'}
+
     monkeypatch.setattr(server, 'preview_group_order', preview)
     monkeypatch.setattr(server, 'acknowledge_group_high_value', acknowledge)
     monkeypatch.setattr(server, 'place_group_order', place)
+    monkeypatch.setattr(server, 'group_order_by_operation', lookup)
     try:
         with TestClient(server.app) as client:
             assert client.post('/api/groups/group-1/preview').status_code == 401
@@ -34,6 +39,7 @@ def test_group_checkout_routes_use_authenticated_owner_and_strict_inputs(monkeyp
                 'confirmation_id': 'preview', 'acknowledged_total_rupees': 2401}).status_code == 401
             assert client.post('/api/group-orders/place', json={
                 'confirmation_id': 'preview'}).status_code == 401
+            assert client.get('/api/group-orders/operations/op-1').status_code == 401
             server.app.dependency_overrides[server.current_auth] = lambda: (owner, 'test-token')
             reviewed = client.post('/api/groups/group-1/preview')
             assert reviewed.status_code == 200
@@ -46,6 +52,8 @@ def test_group_checkout_routes_use_authenticated_owner_and_strict_inputs(monkeyp
                 'high_value_confirmation_id': 'opaque-extra'})
             assert placed.status_code == 200
             assert placed.json()['status'] == 'ORDER_PLACED'
+            recovered = client.get('/api/group-orders/operations/op-1')
+            assert recovered.status_code == 200 and recovered.json()['status'] == 'PLACED'
             assert client.post('/api/group-orders/place', json={
                 'confirmation_id': 'opaque-preview', 'owner_id': 'victim'}).status_code == 422
     finally:
@@ -55,4 +63,5 @@ def test_group_checkout_routes_use_authenticated_owner_and_strict_inputs(monkeyp
         ('preview', owner, 'group-1'),
         ('acknowledge', owner, 'opaque-preview', 2401),
         ('place', owner, 'opaque-preview', 'opaque-extra'),
+        ('lookup', owner, 'op-1'),
     ]
