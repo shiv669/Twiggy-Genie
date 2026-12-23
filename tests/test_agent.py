@@ -4,7 +4,7 @@ from types import SimpleNamespace
 
 from twiggy.agent import (ConstraintLedger, ConstraintUpdate, Fact, MCPTools, Trace,
                            compact_observation, compact_tool_result, deterministic_execute,
-                           explore_baskets, extract_intent, new_ledger, run_adaptive)
+                           dish_name_matches, explore_baskets, extract_intent, new_ledger, run_adaptive)
 
 
 def item(dish_id, restaurant, price, eta, rating):
@@ -55,6 +55,12 @@ def test_basket_search_matches_independent_exhaustive_reference():
     assert actual["status"] == "FEASIBLE"
     assert {x[0] for x in actual_rows} == {x[0] for x in expected}
     assert exhausted is False
+
+
+def test_dish_reference_ignores_generic_product_nouns_but_keeps_identity_terms():
+    assert dish_name_matches("paneer dish", "Paneer Tikka Masala")
+    assert not dish_name_matches("prawn curry", "Paneer Tikka Masala")
+    assert dish_name_matches("idli sambar", "Idli Sambar (Combo)")
 
 
 def test_search_cap_is_not_reported_as_impossible():

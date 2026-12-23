@@ -296,6 +296,13 @@ def asks_for_recommendations(text):
                           text.casefold()))
 
 
+def dish_name_matches(preference, name):
+    query = re.sub(r"[^a-z0-9]+", " ", (preference or "").casefold()).split()
+    dish = re.sub(r"[^a-z0-9]+", " ", (name or "").casefold())
+    terms = [word for word in query if word not in {"a", "an", "the", "dish", "food", "item", "please"}]
+    return bool(terms) and all(re.search(r"\b" + re.escape(word) + r"\b", dish) for word in terms)
+
+
 def candidate_score(item, requirements):
     dish = item["dish"]
     requested = requirements.get("dish_preference")
@@ -835,12 +842,12 @@ async def deterministic_execute(tools, ledger, intent, strategy, trace, user_tex
             return {"ok": True, "code": "CLARIFICATION_REQUIRED", "data": {
                 "question": "What kind of dish or cuisine would you like?"}}
     records, searched, exhausted = [], None, False
-    wanted = (intent.dish_preference or ledger.value("dish_preference") or "").casefold()
+    wanted = intent.dish_preference or ledger.value("dish_preference") or ""
     for page in range(5):
         searched = await search_candidates(tools, ledger, limit=100, offset=page * 100)
         payload = unwrap(searched) or {}
         page_rows = payload.get("items", [])
-        records.extend([row for row in page_rows if wanted in row["dish"]["name"].casefold()]
+        records.extend([row for row in page_rows if dish_name_matches(wanted, row["dish"]["name"])]
                        if wanted else page_rows)
         exhausted = bool(payload.get("has_more"))
         if records or not exhausted:
@@ -1012,7 +1019,8 @@ async def run_adaptive(tools, inference, model, trace, profile, ledger, user_tex
                 result = await search_candidates(tools, ledger, 100)
                 candidates = (unwrap(result) or {}).get("items", [])
                 if intent.dish_preference:
-                    candidates = [row for row in candidates if intent.dish_preference.casefold() in row["dish"]["name"].casefold()]
+                    candidates = [row for row in candidates if dish_name_matches(intent.dish_preference,
+                                                                                   row["dish"]["name"])]
                 if not candidates:
                     return {"ok": False, "code": "NO_MATCHING_DISH", "next_action": "narrow_or_continue_search"}
                 eligible = pareto_front(candidates, ledger.ranking_values())
@@ -1238,7 +1246,7 @@ async def apply_pending_switch(tools, ledger, proposal, trace):
     old = next((row for row in old_menu.get("items", [])
                 if row["dish"]["id"] == proposal["old_dish_id"]), None)
     if not candidate or (proposal.get("dish_preference") and
-                         proposal["dish_preference"].casefold() not in candidate["dish"]["name"].casefold()):
+                         not dish_name_matches(proposal["dish_preference"], candidate["dish"]["name"])):
         ledger.current.pop("pending_restaurant_switch", None)
         return {"ok": False, "code": "REPLACEMENT_UNAVAILABLE", "data": {"cart": cart}}
     relation = proposal.get("spice_relation")
