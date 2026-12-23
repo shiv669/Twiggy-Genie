@@ -102,6 +102,10 @@ To reproduce the local backend regression stack on Windows, run `& .\scripts\run
 
 ## Local Genie application
 
+## AI Usage
+
+Codex assisted Twiggy Genie development, investigation, testing and documentation. The recovered, sanitized visible Codex conversation records are archived in [logs.txt](logs.txt); `scripts/export_ai_usage.py` rebuilds the archive from completed project sessions in the local Codex store. The archive excludes reasoning, tool payloads, unrelated projects and active unfinished turns. Genie runtime inference is separate: the local service uses NVIDIA's OpenAI-compatible API with `nvidia/nemotron-3.5-super-vl-120b-a12b`; Codex development assistance is not the model serving Genie. Provider entitlement and inference pricing remain unverified.
+
 `web/` contains the Next.js App Router consumer application. Sign up or sign in, save the user's food profile, chat with Genie, watch real execution events, inspect the MCP-backed cart, review the order, confirm it, and track or cancel the simulated receipt. The same-origin Next.js API proxy keeps the backend bearer in a `HttpOnly`, `SameSite=Strict` cookie. It is never placed in browser storage or a URL. The NVIDIA key remains in the root `.env` for the local Python service; no NVIDIA credential or Genie route has been deployed to AWS.
 
 Run the disposable end-to-end browser journey on Windows with Docker Desktop and the local `.ven` environment:

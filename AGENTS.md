@@ -17,3 +17,7 @@ Audit verifies source shape, types, ranges, cross format equality and fingerprin
 ## Outstanding assumptions
 
 Diet `eggetarian` allows veg and egg; `nonveg` allows all. Jain requires both vegetarian and `jain_friendly`. A budget and price filter apply to dish price times quantity. Unknown ingredient composition cannot prove absence of an allergen; eligibility relies on the supplied catalogue allergen labels. MCP transport and the Genie client follow in later phases. The order lifecycle is simulated.
+
+## AI usage archive maintenance
+
+At each development checkpoint, rerun `python scripts/export_ai_usage.py` after the current Codex turn has been persisted. The exporter rebuilds `logs.txt` from visible user and assistant message records in completed Twiggy project sessions, deduplicates by session and message ID, and applies secret redaction. Before final submission, refresh the archive once more after the final turn is complete, review the counts and date range, and run `python scripts/export_ai_usage.py --scan-git-history`. Do not add active unfinished messages, model reasoning, tool payloads, or unrelated project sessions to the archive.
