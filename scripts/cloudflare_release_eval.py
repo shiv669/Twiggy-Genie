@@ -252,7 +252,25 @@ def main() -> int:
         for case in chosen:
             try:
                 row = run_case(client, base, case)
-            except (httpx.HTTPError, ValueError, KeyError, TypeError, SafeFailure):
+            except SafeFailure as exc:
+                status_match = re.fullmatch(r"HTTP status (\d{3})", str(exc))
+                row = {"case": case["key"], "passed": False,
+                       "classification": "http_failure" if status_match else "execution_failure",
+                       "http_status": int(status_match.group(1)) if status_match else None,
+                       "monetary_cost": "unknown"}
+            except httpx.HTTPStatusError as exc:
+                row = {"case": case["key"], "passed": False, "classification": "http_failure",
+                       "http_status": exc.response.status_code, "monetary_cost": "unknown"}
+            except httpx.ConnectError:
+                row = {"case": case["key"], "passed": False, "classification": "transport_connect_failure",
+                       "monetary_cost": "unknown"}
+            except httpx.TimeoutException:
+                row = {"case": case["key"], "passed": False, "classification": "transport_timeout",
+                       "monetary_cost": "unknown"}
+            except httpx.HTTPError:
+                row = {"case": case["key"], "passed": False, "classification": "transport_failure",
+                       "monetary_cost": "unknown"}
+            except (ValueError, KeyError, TypeError):
                 row = {"case": case["key"], "passed": False, "classification": "execution_failure",
                        "monetary_cost": "unknown"}
             rows.append(row)
