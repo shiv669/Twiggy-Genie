@@ -7,6 +7,7 @@ def test_hinglish_and_devanagari_preserve_food_constraints():
     assert latin.diet == devanagari.diet == "veg"
     assert latin.budget_rupees == devanagari.budget_rupees == 300
     assert latin.allergens == devanagari.allergens == ("peanut",)
+    assert latin.spice_preference == devanagari.spice_preference == "hot"
     assert "not" in latin.text and "not" in devanagari.text
 
 
@@ -59,3 +60,9 @@ def test_devanagari_digits_and_rupee_symbol_are_normalized():
 
 def test_explicit_temporary_limit_change_is_extracted():
     assert normalize_request("raise my spending limit to 1,000 rupees").budget_rupees == 1000
+
+
+def test_absolute_spice_preference_does_not_overwrite_relative_change():
+    assert normalize_request("a mild meal").spice_preference == "mild"
+    assert normalize_request("something spicy").spice_preference == "hot"
+    assert normalize_request("make it less spicy").spice_preference is None

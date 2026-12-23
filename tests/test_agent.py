@@ -134,6 +134,33 @@ def test_broad_meal_choice_uses_catalogue_only_after_explicit_selection_policy()
     assert "add_to_cart" not in client.calls
 
 
+def test_vague_exploration_asks_before_selecting_or_mutating():
+    import asyncio
+
+    client = StubTools({"items": [], "restaurant": None, "revision": 0, "grand_total_rupees": 0})
+    ledger = new_ledger({"diet": "veg", "allergens": [], "city": "Bengaluru", "budget": 500})
+    intent = ConstraintUpdate(operation="explore")
+    result = asyncio.run(deterministic_execute(client, ledger, intent, "structured",
+                         Trace("structured", "vague exploration"), "Get me something good."))
+    assert result["code"] == "CLARIFICATION_REQUIRED"
+    assert client.calls == []
+
+
+def test_generic_food_words_are_not_used_as_catalogue_dish_names():
+    from twiggy.agent import is_generic_dish_label, merge_language_facts
+    from twiggy.language import normalize_request
+
+    facts = normalize_request("Kuch spicy vegetarian chahiye, 300 ke andar, peanuts nahi")
+    proposed = ConstraintUpdate(operation="shop", dish_preference="something spicy veg under 300 peanuts not")
+    resolved = merge_language_facts(proposed, facts)
+    assert resolved.dish_preference is None
+    assert resolved.selection_policy == "choose_for_me"
+    assert resolved.spice_preference == "hot"
+    assert resolved.budget == 300 and resolved.allergens == ["peanut"]
+    assert is_generic_dish_label("something spicy veg under 300 peanuts not")
+    assert not is_generic_dish_label("paneer")
+
+
 def test_recommendation_intent_explores_without_mutating_cart_or_previewing():
     import asyncio
 

@@ -16,6 +16,7 @@ class LanguageFacts:
     quantity_mode: str | None = None
     max_eta_minutes: int | None = None
     allergens: tuple[str, ...] = ()
+    spice_preference: str | None = None
 
 
 _PHRASES = (
@@ -205,6 +206,18 @@ def _extract_allergens(text: str) -> tuple[str, ...]:
     return tuple(sorted(set(exclusions)))
 
 
+def _extract_absolute_spice(text: str) -> str | None:
+    if re.search(r"\b(?:less spicy|kam mirchi|kam teekha)\b", text):
+        return None
+    if re.search(r"\b(?:mild|not too spicy|not spicy|low spice|no spice)\b", text):
+        return "mild"
+    if re.search(r"\b(?:medium|moderate)(?: spice)?\b", text):
+        return "medium"
+    if re.search(r"\b(?:very spicy|extra spicy|spicy|hot|teekha|tikha)\b", text):
+        return "hot"
+    return None
+
+
 def normalize_request(message: str) -> LanguageFacts:
     normalized = normalize_user_text(message)
     eta_pattern = rf"\b(?:within|under|in)\s+({_number_pattern()})\s+(?:minutes?|mins?)\b"
@@ -222,4 +235,5 @@ def normalize_request(message: str) -> LanguageFacts:
         quantity_mode=mode,
         max_eta_minutes=eta,
         allergens=_extract_allergens(normalized),
+        spice_preference=_extract_absolute_spice(normalized),
     )

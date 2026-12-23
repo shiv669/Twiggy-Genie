@@ -781,18 +781,39 @@ def merge_language_facts(intent: ConstraintUpdate, facts):
     edits = {}
     for field, value in (("diet", facts.diet), ("budget", facts.budget_rupees),
                          ("quantity", facts.quantity), ("quantity_mode", facts.quantity_mode),
-                         ("max_eta_minutes", facts.max_eta_minutes)):
+                         ("max_eta_minutes", facts.max_eta_minutes),
+                         ("spice_preference", facts.spice_preference)):
         if value is not None:
             edits[field] = value
     if facts.allergens:
         edits["allergens"] = sorted(set(intent.allergens or []) | set(facts.allergens))
+    if intent.dish_preference and is_generic_dish_label(intent.dish_preference) and not intent.requested_items:
+        edits["dish_preference"] = None
+        if intent.operation == "shop" and (facts.diet or facts.allergens or facts.budget_rupees is not None
+                                             or facts.max_eta_minutes or facts.spice_preference):
+            edits["selection_policy"] = "choose_for_me"
     return intent.model_copy(update=edits)
+
+
+def is_generic_dish_label(value):
+    words = normalize_request(value).text.split()
+    generic = {"something", "anything", "food", "meal", "dish", "spicy", "hot", "mild", "medium",
+               "vegetarian", "veg", "jain", "eggetarian", "nonveg", "tasty", "good", "nice", "please",
+               "want", "under", "below", "within", "up", "to", "rupees", "rs", "not", "no", "without",
+               "free", "of", "and", "a", "peanut", "peanuts", "groundnut", "groundnuts"}
+    return bool(words) and all(word in generic or word.isdigit() for word in words)
 
 
 async def deterministic_execute(tools, ledger, intent, strategy, trace, user_text=""):
     if explicitly_read_only(user_text):
         trace.event("read_only_execution_gate", operation=intent.operation)
         return await search_candidates(tools, ledger, limit=30)
+    if (intent.operation == "explore" and not intent.dish_preference and not intent.requested_items
+            and not intent.cuisine and intent.budget is None and intent.max_eta_minutes is None
+            and intent.diet is None and intent.allergens is None and intent.spice_preference is None
+            and intent.max_spice is None):
+        return {"ok": True, "code": "CLARIFICATION_REQUIRED",
+                "data": {"question": "What kind of food or preference should I use to choose?"}}
     quantity_facts = normalize_request(user_text)
     quantity, quantity_mode = intent.quantity or quantity_facts.quantity, intent.quantity_mode or quantity_facts.quantity_mode
     if intent.operation in ("clarify", "shop", "other") and quantity is not None and quantity_mode is not None:
