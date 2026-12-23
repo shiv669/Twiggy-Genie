@@ -29,7 +29,7 @@
 | Branch | Main files |
 | --- | --- |
 | Evaluation integrity | `scripts/official_evaluation.py`, `scripts/genie_adversarial_eval.py`, `scripts/holdout_scoring.py`, `scripts/sanitize_official_eval.py`, `evals/`, `docs/official-evaluation.md` |
-| Dataset and generalization | `twiggy_genie_v1/`, `scripts/intent_feasibility.py`, `scripts/genie_adversarial_eval.py` |
+| Dataset and generalization | `twiggy_genie_v1/`, `scripts/intent_feasibility.py`, `scripts/genie_adversarial_eval.py`, `tests/test_intent_feasibility.py` |
 | Security | `src/server.py`, `src/genie.py`, `src/mcp_server.py`, `src/commerce.py`, `twiggy/agent.py`, `web/app/api/[...path]/route.ts`, dependency manifests |
 | Substitution | `twiggy/agent.py`, `src/commerce.py`, `src/mcp_server.py`, `scripts/genie_adversarial_eval.py` |
 | Product design | `web/app/genie.tsx`, `web/app/styles.css`, `web/app/page.tsx`, `web/package.json`, `web/tests/` |

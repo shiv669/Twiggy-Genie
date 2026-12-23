@@ -1,6 +1,7 @@
 """Independent raw-source checks for published intent feasibility."""
 
 import sys
+import json
 from pathlib import Path
 
 
@@ -35,6 +36,23 @@ def test_ten_item_request_does_not_confuse_budget_with_quantity():
     assert outcome["parsed"]["quantity"] == 10
     assert outcome["parsed"]["budget"] == 400
     assert outcome["status"] == "PROVEN_INFEASIBLE"
+
+
+def test_case_5_literal_product_and_budget_are_infeasible_in_raw_catalogue():
+    data = Path(__file__).resolve().parents[1] / "twiggy_genie_v1"
+    places = json.loads((data / "restaurants.json").read_text(encoding="utf-8"))
+    dishes = json.loads((data / "dishes.json").read_text(encoding="utf-8"))
+    by_id = {row["id"]: row for row in places}
+    pune_rows = [(dish, by_id[dish["restaurant_id"]]) for dish in dishes
+                 if by_id[dish["restaurant_id"]]["city"] == "Pune"]
+    exact = [(dish, place) for dish, place in pune_rows
+             if "paneer" in dish["name"].casefold() and "biryani" in dish["name"].casefold()]
+    open_vegetarian_paneer = [dish for dish, place in pune_rows
+                              if place["is_open"] and dish["veg_type"] == "veg"
+                              and "paneer" in dish["name"].casefold()]
+    assert len(pune_rows) == 500
+    assert exact == []
+    assert min(dish["price"] * 10 for dish in open_vegetarian_paneer) == 1840
 
 
 def test_budget_synonyms_and_unresolved_pronouns_are_adjudicated():
