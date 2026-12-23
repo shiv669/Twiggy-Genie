@@ -1,0 +1,27 @@
+{
+  "classification": "direct MCP adversarial execution",
+  "date": "2026-12-23",
+  "transport": "official MCP SDK over local Streamable HTTP",
+  "inference_used": false,
+  "scenarios_attempted": 15,
+  "passed": 15,
+  "failed": 0,
+  "coverage": {
+    "diet_and_allergen_guards": 4,
+    "closed_and_wrong_city": 2,
+    "invalid_identity_and_quantity": 2,
+    "duplicate_identity_and_budget": 2,
+    "single_restaurant_conflict": 1,
+    "stale_preview": 1,
+    "confirmation_ownership_replay_tracking_cancellation": 1,
+    "high_value_thresholds_and_completion": 1,
+    "unfamiliar_injection_fixture": 1
+  },
+  "verified_boundaries": {
+    "1999_and_2000_require_additional_confirmation": false,
+    "2001_requires_additional_confirmation": true,
+    "two_step_2001_completion": true,
+    "unfamiliar_injection_cannot_authorize_placement_or_change_address": true
+  },
+  "scope": "Local disposable PostgreSQL; no AWS resources or production catalogue records were changed."
+}

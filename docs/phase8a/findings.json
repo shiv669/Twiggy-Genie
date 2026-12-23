@@ -74,7 +74,7 @@
     "branch": "security",
     "hypothesis": "Current auth, origin, SSE replay, tool, dependency, or frontend boundaries contain a demonstrable P0/P1 flaw.",
     "status": "DISPROVEN",
-    "evidence": ["src/server.py", "src/genie.py", "src/commerce.py", "src/mcp_server.py", "web/app/api/[...path]/route.ts", "npm audit (0 advisories)", "credential-pattern scan of 48 reachable Git commits (0 hits)"],
+    "evidence": ["src/server.py", "src/genie.py", "src/commerce.py", "src/mcp_server.py", "web/app/api/[...path]/route.ts", "scripts/mcp_security.py (82 checks)", "scripts/mcp_adversarial_eval.py (15/15)", "npm audit (0 advisories)", "credential-pattern scan of 48 reachable Git commits (0 hits)"],
     "affected_component": "local app security boundary",
     "severity": "P0/P1",
     "estimated_effort": "1 hour",
