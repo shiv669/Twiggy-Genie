@@ -308,14 +308,19 @@ function OrderPanel({ order, live, onRefresh, onCancel }: { order: Order; live: 
   return <section className="order-box"><div className="order-top"><div><p className="eyebrow">YOUR ORDER</p><h3>{order.status === "DELIVERED" ? "Ready to enjoy" : "On its way"}</h3></div><span className="order-status">{order.status.replaceAll("_", " ")}</span></div><p className={`order-live ${live ? "connected" : ""}`}><span />{live ? "Live status updates" : "Reconnecting to order updates"}</p><div className="timeline">{stages.map((stage, index) => <div className={`timeline-step ${index <= current ? "done" : ""} ${index === current ? "now" : ""}`} key={stage}><span /><small>{stage.replaceAll("_", " ")}</small></div>)}</div><div className="order-receipt">{order.items?.map((item) => <div key={item.dish_id}><span>{item.quantity} × {item.dish_name}</span><b>{money(item.line_total_rupees)}</b></div>)}<strong>Total <span>{money(order.total_rupees)}</span></strong></div><button className="refresh-order" onClick={onRefresh}>Refresh order status</button>{["PLACED", "ACCEPTED"].includes(order.status) && <button className="cancel-order" onClick={onCancel}>Cancel this order</button>}<small className="simulation-address">Delivery status is simulated.</small></section>;
 }
 
-type GroupRecord = { group_id: string; city: string; budget_rupees: number | null; revision: number; role?: string };
-type GroupSnapshot = { group_id: string; revision: number; items: { dish_id: string; quantity: number; unit_price_rupees: number; line_total_rupees: number; restaurant_id: string; restaurant_name: string; selected_by_name: string }[]; grand_total_rupees: number; budget_rupees: number | null; checkout_available: false };
+type GroupRecord = { group_id: string; city: string; budget_rupees: number | null; revision: number; role?: string; status?: string };
+type GroupSnapshot = { group_id: string; revision: number; items: { dish_id: string; dish_name: string; quantity: number; unit_price_rupees: number; line_total_rupees: number; restaurant_id: string; restaurant_name: string; selected_by_name: string }[]; grand_total_rupees: number; estimated_delivery_minutes: number; delivery_address?: { text: string; simulated?: boolean }; budget_rupees: number | null; checkout_available: boolean };
+type GroupReview = { confirmation_id: string; operation_id: string; expires_at: string; high_value_confirmation_required: boolean; preview: GroupSnapshot; checkout_available: true };
+type GroupOrderReceipt = { status: "ORDER_PLACED"; order_id: string; total_rupees: number; estimated_delivery_minutes: number };
 type GroupDish = { restaurant: { name: string }; dish: { id: string; name: string; price_rupees: number }; eta_minutes: number };
 
 function GroupCartPanel({ profile, onClose }: { profile: Profile; onClose: () => void }) {
   const [groups, setGroups] = useState<GroupRecord[]>([]);
   const [selected, setSelected] = useState<GroupRecord | null>(null);
   const [snapshot, setSnapshot] = useState<GroupSnapshot | null>(null);
+  const [pendingReview, setPendingReview] = useState<GroupReview | null>(null);
+  const [highValueToken, setHighValueToken] = useState("");
+  const [receipt, setReceipt] = useState<GroupOrderReceipt | null>(null);
   const [candidates, setCandidates] = useState<GroupDish[]>([]);
   const [invite, setInvite] = useState("");
   const [joinCode, setJoinCode] = useState("");
@@ -335,12 +340,7 @@ function GroupCartPanel({ profile, onClose }: { profile: Profile; onClose: () =>
     setBusy(true); setError("");
     try {
       const state = await api<GroupSnapshot>("/api/groups/" + encodeURIComponent(group.group_id));
-      setSelected(group); setSnapshot(state); setInvite("");
-      if (state.items.length) {
-        const query = new URLSearchParams({ city: group.city, diet: "nonveg" });
-        const menu = await api<{ items: GroupDish[] }>("/api/restaurants/" + encodeURIComponent(state.items[0].restaurant_id) + "/menu?" + query);
-        setCandidates(menu.items);
-      } else setCandidates([]);
+      setSelected(group); setSnapshot(state); setInvite(""); setPendingReview(null); setHighValueToken(""); setReceipt(null);
     } catch { setError("This shared cart could not be opened. Refresh your list and try again."); }
     finally { setBusy(false); }
   }, []);
@@ -349,7 +349,7 @@ function GroupCartPanel({ profile, onClose }: { profile: Profile; onClose: () =>
     setBusy(true); setError("");
     try {
       const group = await api<GroupRecord>("/api/groups", { method: "POST", body: JSON.stringify({ budget_rupees: budget ? Number(budget) : null }) });
-      group.role = "owner"; await refreshGroups(); await openGroup(group);
+      group.role = "owner"; group.status = "open"; await refreshGroups(); await openGroup(group);
     } catch { setError("Could not create the shared cart. Check the spending limit and try again."); }
     finally { setBusy(false); }
   }
@@ -386,6 +386,7 @@ function GroupCartPanel({ profile, onClose }: { profile: Profile; onClose: () =>
     try {
       const state = await api<GroupSnapshot>("/api/groups/" + encodeURIComponent(selected.group_id) + "/items", { method: "POST", body: JSON.stringify({ action: "add", dish_id: dishId, quantity, expected_revision: snapshot?.revision }) });
       setSnapshot(state); setSelected({ ...selected, revision: state.revision }); setDishId("");
+      setPendingReview(null); setHighValueToken("");
     } catch {
       setError("That dish was not added. The current cart is unchanged.");
       try { setSnapshot(await api<GroupSnapshot>("/api/groups/" + encodeURIComponent(selected.group_id))); } catch { /* Keep the last known cart visible. */ }
@@ -396,6 +397,7 @@ function GroupCartPanel({ profile, onClose }: { profile: Profile; onClose: () =>
     try {
       const state = await api<GroupSnapshot>("/api/groups/" + encodeURIComponent(selected.group_id) + "/items", { method: "POST", body: JSON.stringify({ action: "clear_mine", expected_revision: snapshot.revision }) });
       setSnapshot(state); setSelected({ ...selected, revision: state.revision });
+      setPendingReview(null); setHighValueToken("");
     } catch { setError("Your items were not removed. Refresh to see the latest shared cart."); }
     finally { setBusy(false); }
   }
@@ -405,9 +407,65 @@ function GroupCartPanel({ profile, onClose }: { profile: Profile; onClose: () =>
     catch { setError("Could not leave this shared cart."); }
     finally { setBusy(false); }
   }
+  async function reviewGroupOrder() {
+    if (!selected || selected.role !== "owner" || !snapshot?.items.length) return;
+    setBusy(true); setError(""); setPendingReview(null); setHighValueToken("");
+    try {
+      const result = await api<GroupReview>(`/api/groups/${encodeURIComponent(selected.group_id)}/preview`, { method: "POST", body: "{}" });
+      setPendingReview(result);
+    } catch (reason) {
+      setError((reason as Error).message === "GROUP_OWNER_REQUIRED" ? "Only the group owner can review this order." : "The group cart changed or is not ready. Refresh it and review again.");
+      try { setSnapshot(await api<GroupSnapshot>(`/api/groups/${encodeURIComponent(selected.group_id)}`)); } catch { /* Preserve the last visible authoritative snapshot. */ }
+    } finally { setBusy(false); }
+  }
+  async function acknowledgeHighValue() {
+    if (!pendingReview) return;
+    setBusy(true); setError("");
+    try {
+      const result = await api<{ high_value_confirmation_id: string }>("/api/group-orders/high-value-confirmation", { method: "POST", body: JSON.stringify({ confirmation_id: pendingReview.confirmation_id, acknowledged_total_rupees: pendingReview.preview.grand_total_rupees }) });
+      setHighValueToken(result.high_value_confirmation_id); setNotice(`Separate high-value approval recorded for ${money(pendingReview.preview.grand_total_rupees)}. Place the order to finish.`);
+    } catch {
+      setPendingReview(null); setHighValueToken(""); setError("That review changed or expired. Open the latest group cart and review it again.");
+    } finally { setBusy(false); }
+  }
+  async function placeGroupOrder() {
+    if (!pendingReview || !selected || (pendingReview.high_value_confirmation_required && !highValueToken)) return;
+    setBusy(true); setError("");
+    const request = { confirmation_id: pendingReview.confirmation_id, ...(highValueToken ? { high_value_confirmation_id: highValueToken } : {}) };
+    try {
+      const result = await api<GroupOrderReceipt>("/api/group-orders/place", { method: "POST", body: JSON.stringify(request) });
+      setReceipt(result); setSelected({ ...selected, status: "ordered" }); setPendingReview(null); setHighValueToken("");
+    } catch (reason) {
+      const failure = reason as Error & { status?: number; code?: string };
+      if (failure.status) {
+        setPendingReview(null); setHighValueToken("");
+        setError(failure.code === "CART_CHANGED" || failure.code === "PROFILE_CHANGED" || failure.code === "ORDER_DETAILS_CHANGED"
+          ? "The shared cart changed after this review. Review the current cart before ordering."
+          : "The order could not be placed. The reviewed group cart remains available.");
+        try { setSnapshot(await api<GroupSnapshot>(`/api/groups/${encodeURIComponent(selected.group_id)}`)); } catch { /* Keep the displayed snapshot until refresh succeeds. */ }
+        return;
+      }
+      try {
+        const result = await api<GroupOrderReceipt | { status: "NOT_PLACED" }>(`/api/group-orders/operations/${encodeURIComponent(pendingReview.operation_id)}`);
+        if (result.status === "ORDER_PLACED") { setReceipt(result); setSelected({ ...selected, status: "ordered" }); setPendingReview(null); setHighValueToken(""); }
+        else setError("We could not confirm the placement yet. Check this order status before starting another checkout.");
+      } catch { setError("We could not confirm the placement yet. Check this order status before starting another checkout."); }
+    } finally { setBusy(false); }
+  }
+  async function reconcileGroupOrder() {
+    if (!pendingReview || !selected) return;
+    setBusy(true); setError("");
+    try {
+      const result = await api<GroupOrderReceipt | { status: "NOT_PLACED" }>(`/api/group-orders/operations/${encodeURIComponent(pendingReview.operation_id)}`);
+      if (result.status === "ORDER_PLACED") { setReceipt(result); setSelected({ ...selected, status: "ordered" }); setPendingReview(null); setHighValueToken(""); }
+      else setError("No receipt is available yet. The original placement was not repeated; check again shortly.");
+    } catch { setError("Order status is temporarily unavailable. The original placement was not repeated."); }
+    finally { setBusy(false); }
+  }
   const filtered = candidates.filter(item => (item.dish.name + " " + item.restaurant.name).toLowerCase().includes(search.toLowerCase())).slice(0, 40);
+  const editing = selected?.status !== "ordered" && !receipt;
   return <div className="profile-backdrop group-backdrop" onMouseDown={event => { if (event.target === event.currentTarget) onClose(); }}><section className="group-dialog" role="dialog" aria-modal="true" aria-labelledby="group-title">
-    <header className="group-dialog-head"><div><p className="eyebrow">ORDER TOGETHER</p><h2 id="group-title">Shared cart</h2><p>Everyone can add their own dishes. Checkout is not available for group carts yet.</p></div><button type="button" onClick={onClose} aria-label="Close shared cart">×</button></header>
+    <header className="group-dialog-head"><div><p className="eyebrow">ORDER TOGETHER</p><h2 id="group-title">Shared cart</h2><p>Everyone adds their own dishes. The owner reviews and places the simulated group order.</p></div><button type="button" onClick={onClose} aria-label="Close shared cart">×</button></header>
     {error && <p className="group-error" role="alert">{error}</p>}{notice && <p className="group-notice" role="status">{notice}</p>}
     {!selected ? <>
       <form className="group-create" onSubmit={event => { event.preventDefault(); void createGroup(); }}><label>Shared spending limit (₹)<input type="number" min="0" max="100000" value={budget} onChange={event => setBudget(event.target.value)} placeholder="Use your usual budget" /></label><button type="submit" disabled={busy}>Create shared cart</button></form>
@@ -415,13 +473,16 @@ function GroupCartPanel({ profile, onClose }: { profile: Profile; onClose: () =>
       <div className="group-list"><strong>Your shared carts</strong>{groups.map(group => <button type="button" key={group.group_id} onClick={() => void openGroup(group)} disabled={busy}>{group.city} · {group.role === "owner" ? "Owner" : "Member"}{group.budget_rupees == null ? "" : " · " + money(group.budget_rupees) + " limit"}</button>)}{!groups.length && <small>No shared carts yet.</small>}</div>
     </> : <>
       <div className="group-summary"><strong>{selected.city} shared cart</strong><span>Revision {snapshot?.revision ?? selected.revision}</span><p>{snapshot?.items.length ?? 0} dishes · {money(snapshot?.grand_total_rupees ?? 0)}{snapshot?.budget_rupees == null ? "" : " of " + money(snapshot.budget_rupees)}</p></div>
-      <div className="group-items">{snapshot?.items.map(item => <div key={item.selected_by_name + "-" + item.dish_id}><span><b>{candidates.find(candidate => candidate.dish.id === item.dish_id)?.dish.name ?? item.dish_id}</b><small>{item.quantity} × {money(item.unit_price_rupees)} · added by {item.selected_by_name}</small></span><strong>{money(item.line_total_rupees)}</strong></div>)}{!snapshot?.items.length && <small>The shared cart is empty.</small>}</div>
-      <button type="button" className="group-invite-button" disabled={busy || selected.role !== "owner"} onClick={() => void createInvite()}>{invite ? "Create another invite" : "Invite someone"}</button>
+      <div className="group-items">{snapshot?.items.map(item => <div key={item.selected_by_name + "-" + item.dish_id}><span><b>{item.dish_name}</b><small>{item.quantity} × {money(item.unit_price_rupees)} · added by {item.selected_by_name}</small></span><strong>{money(item.line_total_rupees)}</strong></div>)}{!snapshot?.items.length && <small>The shared cart is empty.</small>}</div>
+      {editing && <button type="button" className="group-invite-button" disabled={busy || selected.role !== "owner"} onClick={() => void createInvite()}>{invite ? "Create another invite" : "Invite someone"}</button>}
       {invite && <div className="group-invite-code"><label>Share this one-time invite code<input readOnly value={invite} onFocus={event => event.currentTarget.select()} /></label><button type="button" onClick={() => { void navigator.clipboard?.writeText(invite); setNotice("Invite code copied."); }}>Copy</button></div>}
-      <form className="group-find" onSubmit={event => { event.preventDefault(); void findDishes(); }}><label>Find an eligible dish<input value={search} onChange={event => setSearch(event.target.value)} placeholder="Type a dish or restaurant name" /></label><button type="submit" disabled={busy}>Find</button></form>
-      {!!candidates.length && <form className="group-add" onSubmit={addDish}><label>Dish<select value={dishId} onChange={event => setDishId(event.target.value)} required><option value="">Choose a dish</option>{filtered.map(item => <option key={item.dish.id} value={item.dish.id}>{item.dish.name} · {item.restaurant.name} · {money(item.dish.price_rupees)} · {item.eta_minutes} min</option>)}</select></label><label>Qty<input type="number" min="1" max="20" value={quantity} onChange={event => setQuantity(Number(event.target.value))} /></label><button type="submit" disabled={busy || !dishId}>Add to shared cart</button></form>}
-      <p className="group-checkout-note">Group checkout is not available yet. Each member’s diet and allergen restrictions are checked when adding dishes.</p>
-      <button type="button" className="group-leave-button" disabled={busy || !snapshot?.items.length} onClick={() => void clearMine()}>Remove my dishes</button>{selected.role !== "owner" && <button type="button" className="group-leave-button" disabled={busy} onClick={() => void leaveGroup()}>Leave shared cart</button>}
+      {editing && <form className="group-find" onSubmit={event => { event.preventDefault(); void findDishes(); }}><label>Find an eligible dish<input value={search} onChange={event => setSearch(event.target.value)} placeholder="Type a dish or restaurant name" /></label><button type="submit" disabled={busy}>Find</button></form>}
+      {editing && !!candidates.length && <form className="group-add" onSubmit={addDish}><label>Dish<select value={dishId} onChange={event => setDishId(event.target.value)} required><option value="">Choose a dish</option>{filtered.map(item => <option key={item.dish.id} value={item.dish.id}>{item.dish.name} · {item.restaurant.name} · {money(item.dish.price_rupees)} · {item.eta_minutes} min</option>)}</select></label><label>Qty<input type="number" min="1" max="20" value={quantity} onChange={event => setQuantity(Number(event.target.value))} /></label><button type="submit" disabled={busy || !dishId}>Add to shared cart</button></form>}
+      <p className="group-checkout-note">Each member’s diet and allergen restrictions are checked against the catalogue. The owner reviews and places the complete group order.</p>
+      {editing && selected.role === "owner" && <button type="button" className="group-invite-button" disabled={busy || !snapshot?.items.length} onClick={() => void reviewGroupOrder()}>Review group order</button>}
+      {pendingReview && <section className="group-order-review" aria-label="Group order review"><h3>Review this group order</h3><div className="group-review-items">{pendingReview.preview.items.map(item => <p key={item.dish_id}><span>{item.quantity} × {item.dish_name}<small>{item.restaurant_name} · added by {item.selected_by_name}</small></span><b>{money(item.line_total_rupees)}</b></p>)}</div><p>{pendingReview.preview.estimated_delivery_minutes} min estimate</p><p>Deliver to: {pendingReview.preview.delivery_address?.text ?? "Owner’s saved address"}</p><strong>Total {money(pendingReview.preview.grand_total_rupees)}</strong>{pendingReview.high_value_confirmation_required && <p className="group-checkout-note">This total is above ₹2,000. A separate approval is required before placement.</p>}{pendingReview.high_value_confirmation_required && !highValueToken ? <button type="button" disabled={busy} onClick={() => void acknowledgeHighValue()}>Acknowledge {money(pendingReview.preview.grand_total_rupees)}</button> : <button type="button" className="group-invite-button" disabled={busy} onClick={() => void placeGroupOrder()}>Place group order</button>}{error.includes("confirm the placement") && <button type="button" disabled={busy} onClick={() => void reconcileGroupOrder()}>Check order status</button>}</section>}
+      {receipt && <section className="group-order-review" role="status"><h3>Group order placed</h3><p>Order {receipt.order_id.slice(0, 8)} · {money(receipt.total_rupees)} · simulated delivery</p><button type="button" onClick={() => setReceipt(null)}>Close receipt</button></section>}
+      {editing && <button type="button" className="group-leave-button" disabled={busy || !snapshot?.items.length} onClick={() => void clearMine()}>Remove my dishes</button>}{editing && selected.role !== "owner" && <button type="button" className="group-leave-button" disabled={busy} onClick={() => void leaveGroup()}>Leave shared cart</button>}
     </>}
     {busy && <p className="group-busy" role="status">Updating shared cart…</p>}
   </section></div>;

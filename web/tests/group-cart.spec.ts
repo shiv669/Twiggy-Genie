@@ -15,7 +15,7 @@ async function register(page: import("@playwright/test").Page, name: string) {
   await expect(page.getByRole("heading", { name: "What sounds good?" })).toBeVisible({ timeout: 20_000 });
 }
 
-test("two authenticated users share a cart, add eligible items, and see checkout limitation", async ({ browser, page }) => {
+test("two authenticated users share a cart and the owner explicitly checks out", async ({ browser, page }) => {
   const evidence = path.resolve(process.cwd(), "..", "results", "genie-browser");
   await mkdir(evidence, { recursive: true });
   await page.setViewportSize({ width: 390, height: 844 });
@@ -25,7 +25,7 @@ test("two authenticated users share a cart, add eligible items, and see checkout
   await expect(dialog).toBeVisible();
   await dialog.getByRole("button", { name: "Create shared cart" }).click();
   await expect(dialog.getByText("Bengaluru shared cart")).toBeVisible();
-  await expect(dialog.getByText(/Group checkout is not available yet/)).toBeVisible();
+  await expect(dialog.locator(".group-dialog-head")).toContainText("owner reviews and places");
   await dialog.getByRole("button", { name: "Invite someone" }).click();
   const inviteInput = dialog.getByLabel("Share this one-time invite code");
   await expect(inviteInput).toHaveValue(/.{32,}/);
@@ -46,7 +46,7 @@ test("two authenticated users share a cart, add eligible items, and see checkout
   await memberDialog.getByRole("button", { name: "Add to shared cart" }).click();
   await expect(memberDialog.locator(".group-items")).toContainText("added by Dev Group Member", { timeout: 15_000 });
   await expect(memberDialog).toContainText(selectedLabel?.split(" · ")[0] ?? "");
-  await expect(memberDialog.locator(".group-checkout-note")).toContainText("not available yet");
+  await expect(memberDialog.getByRole("button", { name: "Review group order" })).toHaveCount(0);
 
   await page.reload();
   await page.getByRole("button", { name: "Group order" }).click();
@@ -54,6 +54,15 @@ test("two authenticated users share a cart, add eligible items, and see checkout
   await ownerDialog.getByRole("button", { name: /Bengaluru.*Owner/ }).click();
   await expect(ownerDialog.locator(".group-items")).toContainText("added by Dev Group Member", { timeout: 15_000 });
   await expect(ownerDialog.locator(".group-summary")).toContainText("1 dishes");
+  await ownerDialog.getByRole("button", { name: "Review group order" }).click();
+  const review = ownerDialog.getByRole("region", { name: "Group order review" });
+  await expect(review).toContainText("Review this group order");
+  await expect(review).toContainText("Total");
+  await expect(review.getByRole("button", { name: "Place group order" })).toBeVisible();
+  await page.screenshot({ path: path.join(evidence, "group-review-mobile-390.png"), fullPage: true });
+  await expect(ownerDialog).not.toContainText("Group order placed");
+  await review.getByRole("button", { name: "Place group order" }).click();
+  await expect(ownerDialog.getByText("Group order placed")).toBeVisible({ timeout: 15_000 });
   await expect(ownerDialog.locator(".group-busy")).toBeHidden();
   await expect(page.evaluate(() => document.documentElement.scrollWidth)).resolves.toBeLessThanOrEqual(390);
   await page.screenshot({ path: path.join(evidence, "group-cart-mobile-390.png"), fullPage: true });
