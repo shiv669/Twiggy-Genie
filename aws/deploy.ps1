@@ -50,6 +50,16 @@ function Read-Databases {
     if ($LASTEXITCODE -ne 0) { throw 'Could not read relational databases' }
     return @($result.relationalDatabases | Where-Object { $_.name -eq $databaseName })
 }
+function Wait-ForImage([string]$marker) {
+    for ($attempt = 0; $attempt -lt 30; $attempt++) {
+        $listing = aws lightsail get-container-images --region $region --service-name $serviceName --output json | ConvertFrom-Json
+        if ($LASTEXITCODE -ne 0) { throw 'Could not read Twiggy image registry' }
+        $found = @($listing.containerImages | Where-Object { $_.image -like "*$marker*" } | Select-Object -First 1).image
+        if ($found) { return $found }
+        Start-Sleep -Seconds 2
+    }
+    throw 'Uploaded Twiggy image did not become visible within one minute'
+}
 function Wait-For([scriptblock]$probe, [string]$label) {
     for ($attempt=0; $attempt -lt 60; $attempt++) {
         $result = & $probe
@@ -115,9 +125,7 @@ $image = @($published.containerImages | Where-Object { $_.image -like "*:twiggy-
 if (-not $image) {
     & aws lightsail push-container-image --region $region --service-name $serviceName --label "twiggy-$version" --image "twiggy-genie-api:$version" > $null
     if ($LASTEXITCODE -ne 0) { throw 'Image push failed' }
-    $published = aws lightsail get-container-images --region $region --service-name $serviceName --output json | ConvertFrom-Json
-    $image = @($published.containerImages | Where-Object { $_.image -like "*:twiggy-genie-api.twiggy-$version.*" } | Select-Object -First 1).image
-    if (-not $image) { throw 'Uploaded image not found in Lightsail image registry' }
+    $image = Wait-ForImage "twiggy-genie-api.twiggy-$version."
 }
 $webImage = @($published.containerImages | Where-Object { $_.image -like "*:twiggy-genie-web.web-$version.*" } | Select-Object -First 1).image
 if (-not $webImage) {
@@ -128,9 +136,7 @@ if (-not $webImage) {
     } finally { Pop-Location }
     & aws lightsail push-container-image --region $region --service-name $serviceName --label "web-$version" --image "twiggy-genie-web:$version" > $null
     if ($LASTEXITCODE -ne 0) { throw 'Web image push failed' }
-    $published = aws lightsail get-container-images --region $region --service-name $serviceName --output json | ConvertFrom-Json
-    $webImage = @($published.containerImages | Where-Object { $_.image -like "*:twiggy-genie-web.web-$version.*" } | Select-Object -First 1).image
-    if (-not $webImage) { throw 'Uploaded web image not found in Lightsail image registry' }
+    $webImage = Wait-ForImage "twiggy-genie-web.web-$version."
 }
 $common = @{PORT='8000';TWIGGY_ENV='production';PGSSLROOTCERT='/app/certs/rds-ap-southeast-2.crt'}
 $masterEnv = $common.Clone()
