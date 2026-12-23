@@ -200,3 +200,85 @@ def test_groq_stream_uses_groq_completion_parameters():
     chunks = list(client.stream("candidate", [{"role": "user", "content": "hi"}],
                                 max_tokens=80, reasoning_budget=64))
     assert json.loads(chunks[0])["choices"][0]["delta"]["content"] == "ok"
+
+
+def test_cloudflare_model_discovery_uses_account_catalog():
+    def respond(request):
+        assert request.method == "GET"
+        assert request.url.path == "/client/v4/accounts/acct-test/ai/models/search"
+        assert request.url.params["task"] == "Text Generation"
+        return httpx.Response(200, json={"success": True, "result": [
+            {"name": "@cf/openai/gpt-oss-120b", "task": {"name": "Text Generation"}},
+        ]})
+
+    client = InferenceClient("test-only", provider="cloudflare", account_id="acct-test")
+    client.client.close()
+    client.client = httpx.Client(base_url="https://example.invalid",
+        headers={"Authorization": "Bearer test-only"}, transport=httpx.MockTransport(respond))
+    client.catalog_base = "https://example.invalid/client/v4/accounts/acct-test/ai/models/search"
+    assert client.models()[0]["id"] == "@cf/openai/gpt-oss-120b"
+
+
+def test_cloudflare_completion_preserves_tools_and_schema_but_drops_nvidia_budget():
+    def respond(request):
+        body = json.loads(request.content)
+        assert request.url.path.endswith("/accounts/acct-test/ai/v1/chat/completions")
+        assert body["model"] == "@cf/openai/gpt-oss-120b"
+        assert body["response_format"]["type"] == "json_schema"
+        assert body["tools"][0]["function"]["name"] == "search_restaurants"
+        assert body["messages"][1]["tool_calls"][0]["id"] == "call-previous"
+        assert body["messages"][2]["tool_call_id"] == "call-previous"
+        assert body["reasoning_effort"] == "low"
+        assert "reasoning_budget" not in body
+        return httpx.Response(200, json={"choices": [{"message": {
+            "role": "assistant", "content": None,
+            "tool_calls": [{"id": "call-1", "type": "function", "function": {
+                "name": "search_restaurants", "arguments": '{"city":"Pune"}'}}]},
+            "finish_reason": "tool_calls"}], "usage": {"prompt_tokens": 17, "completion_tokens": 8}})
+
+    client = InferenceClient("test-only", provider="cloudflare", account_id="acct-test")
+    client.client.close()
+    client.client = httpx.Client(base_url="https://example.invalid/client/v4/accounts/acct-test/ai/v1",
+        transport=httpx.MockTransport(respond))
+    history = [
+        {"role": "user", "content": "find food"},
+        {"role": "assistant", "content": None, "tool_calls": [{"id": "call-previous",
+            "type": "function", "function": {"name": "search_restaurants", "arguments": "{}"}}]},
+        {"role": "tool", "tool_call_id": "call-previous", "name": "search_restaurants", "content": "[]"},
+    ]
+    answer = client.complete("@cf/openai/gpt-oss-120b", history,
+        tools=[{"type": "function", "function": {"name": "search_restaurants"}}],
+        response_format={"type": "json_schema", "json_schema": {"type": "object"}},
+        reasoning_budget=64)
+    assert answer["choices"][0]["message"]["tool_calls"][0]["id"] == "call-1"
+    assert answer["usage"]["prompt_tokens"] == 17
+
+
+def test_configured_cloudflare_client_uses_server_only_credentials(monkeypatch):
+    from twiggy import inference
+
+    monkeypatch.setenv("GENIE_PROVIDER", "cloudflare")
+    monkeypatch.setenv("GENIE_MODEL", "@cf/openai/gpt-oss-120b")
+    monkeypatch.setenv("GENIE_FALLBACKS", "")
+    credentials = {"CLOUDFLARE_API_TOKEN": "test-token", "CLOUDFLARE_ACCOUNT_ID": "acct-test"}
+    monkeypatch.setattr(inference, "local_credential", lambda key, path: credentials[key])
+    router = inference.configured_client(path="unused")
+    provider, model, client = router.routes[0]
+    assert provider == "cloudflare" and model == "@cf/openai/gpt-oss-120b"
+    assert str(client.client.base_url).endswith("/accounts/acct-test/ai/v1/")
+
+
+def test_cloudflare_stream_parses_openai_sse_chunks():
+    def respond(request):
+        body = json.loads(request.content)
+        assert body["stream"] is True and body["model"] == "@cf/openai/gpt-oss-120b"
+        assert "reasoning_budget" not in body
+        return httpx.Response(200, text='data: {"choices":[{"delta":{"content":"namaste"}}]}\n\ndata: [DONE]\n')
+
+    client = InferenceClient("test-only", provider="cloudflare", account_id="acct-test")
+    client.client.close()
+    client.client = httpx.Client(base_url="https://example.invalid/client/v4/accounts/acct-test/ai/v1",
+        transport=httpx.MockTransport(respond))
+    chunks = list(client.stream("@cf/openai/gpt-oss-120b", [{"role": "user", "content": "hello"}],
+                                max_tokens=32, reasoning_budget=64))
+    assert json.loads(chunks[0])["choices"][0]["delta"]["content"] == "namaste"

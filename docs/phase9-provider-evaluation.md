@@ -42,3 +42,23 @@ The configured Groq 20B fallback is an availability fallback, not a quality fall
 - [Gemini API Additional Terms](https://ai.google.dev/gemini-api/terms)
 - [OpenRouter free model limits](https://openrouter.ai/collections/free-models)
 - [OpenRouter model terms and provider responsibilities](https://openrouter.ai/terms)
+
+## Cloudflare Workers AI check (2026-12-23)
+
+The existing Cloudflare API token authenticated successfully for account model discovery. `GET /accounts/{account_id}/ai/models/search?search=gpt-oss` returned both `@cf/openai/gpt-oss-120b` and `@cf/openai/gpt-oss-20b`. The catalog request is read-only and does not establish that inference is enabled, that the account's daily allowance remains, or that the account is on a no-billing plan.
+
+| Check | Evidence |
+|---|---|
+| Public application and end users | Cloudflare's AI platform terms allow automated requests from applications and agents, refer to End Users, and assign the operator responsibility for user actions and compliance. The AI policy requires user-facing use restrictions and transparency. Food ordering is not a listed prohibited category. This is a documentation-based eligibility reading, not individual legal advice. |
+| Model rights | The upstream OpenAI GPT-OSS repository identifies Apache-2.0. The model's separate usage policy and Cloudflare's AI acceptable-use policy still apply. |
+| Public documented data handling | Cloudflare says standard Workers AI inputs/outputs are not retained after inference and are not used to train AI models. Operational metadata may be retained. Application logs must still avoid private prompts, addresses, credentials, and confirmation material. |
+| Native tool calling | The Cloudflare model card marks function calling supported. The chat-completions API and changelog describe tool-call round trips. |
+| Streaming | The model page shows streamed output; the OpenAI-compatible chat-completions endpoint supports streaming. |
+| JSON schema | Cloudflare has JSON mode, but its published supported-model list does not include GPT-OSS. The model endpoint's `response_format` support is not sufficient evidence of a validated schema guarantee. Live support is untested. |
+| Account daily usage | Not verified. GraphQL analytics returned an authorization error and account subscription lookup returned 403 for this token. No Workers AI inference was issued during this investigation. |
+| Paid exposure | Cloudflare publishes a shared 10,000-neuron/day free allocation. Requests beyond it are billed on Workers Paid at $0.011 per 1,000 neurons. GPT-OSS 120B is listed at $0.35/M input and $0.75/M output tokens (31,818 / 68,182 neurons per million); 20B at $0.20/M and $0.30/M. Since current account usage and billing plan are inaccessible, this work did not make inference requests. |
+| Adversarial testing | Cloudflare's AI policy prohibits red-teaming, jailbreaking, or other adversarial model testing without prior written Cloudflare approval. No injection or adversarial prompt was sent to Workers AI. Run those checks against local/mocked behavior or a provider explicitly authorizing the activity. |
+
+The adapter can now use Cloudflare's account-scoped OpenAI-compatible chat endpoint and discovers models from the authenticated account catalog. Mock tests cover request schema/tool payloads, prior tool-result round trips, SSE parsing, and credential/configuration wiring. These tests do not establish live inference quality or transport interoperability. No Cloudflare case comparison was run, and Cloudflare is not selected as a production provider until account usage/billing eligibility is confirmed and live, non-adversarial capability probes are permitted within a known remaining allowance.
+
+Official sources: [Workers AI model card](https://developers.cloudflare.com/workers-ai/models/gpt-oss-120b/), [OpenAI-compatible endpoints](https://developers.cloudflare.com/workers-ai/configuration/open-ai-compatibility/), [JSON mode support](https://developers.cloudflare.com/workers-ai/features/json-mode/), [pricing](https://developers.cloudflare.com/workers-ai/platform/pricing/), [data usage](https://developers.cloudflare.com/workers-ai/platform/data-usage/), [AI Platform terms](https://www.cloudflare.com/service-specific-terms-developer-platform/), [AI acceptable-use policy](https://www.cloudflare.com/service-specific-terms-other-terms/), [OpenAI GPT-OSS Apache-2.0 license](https://github.com/openai/gpt-oss/blob/main/LICENSE), and [OpenAI GPT-OSS usage policy](https://github.com/openai/gpt-oss/blob/main/USAGE_POLICY).

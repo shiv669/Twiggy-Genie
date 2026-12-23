@@ -15,8 +15,10 @@ PROVIDER_BASES = {
     "groq": "https://api.groq.com/openai/v1",
     "gemini": "https://generativelanguage.googleapis.com/v1beta",
     "openrouter": "https://openrouter.ai/api/v1",
+    "cloudflare": "https://api.cloudflare.com/client/v4",
 }
 PROVIDER_KEYS = {name: name.upper() + "_API" for name in PROVIDER_BASES}
+PROVIDER_KEYS["cloudflare"] = "CLOUDFLARE_API_TOKEN"
 
 
 def local_credential(name="NVIDIA_API", path=Path(".env")):
@@ -39,9 +41,18 @@ class InferenceFailure(Exception):
 
 class InferenceClient:
     def __init__(self, token, base=None, timeout=35.0, retries=1, max_requests=None,
-                 provider="nvidia"):
+                 provider="nvidia", account_id=None):
         self.provider = provider
-        self.client = httpx.Client(base_url=base or PROVIDER_BASES[provider], timeout=timeout,
+        self.account_id = account_id
+        self.catalog_base = None
+        endpoint = base or PROVIDER_BASES[provider]
+        if provider == "cloudflare":
+            if not account_id:
+                raise RuntimeError("CLOUDFLARE_ACCOUNT_ID is missing")
+            root = f"{endpoint.rstrip('/')}/accounts/{account_id}/ai"
+            endpoint = f"{root}/v1"
+            self.catalog_base = f"{root}/models/search"
+        self.client = httpx.Client(base_url=endpoint, timeout=timeout,
                                    headers=self._headers(token))
         self.retries = retries
         self.max_requests = max_requests
@@ -91,6 +102,19 @@ class InferenceClient:
         return min(2 ** (attempt + 1), 3) + random.Random(attempt).random() / 10
 
     def models(self):
+        if self.provider == "cloudflare":
+            rows = []
+            page = 1
+            while page <= 100:
+                response = self._send("GET", self.catalog_base, params={
+                    "task": "Text Generation", "per_page": 100, "page": page,
+                }).json()
+                batch = response.get("result", [])
+                rows.extend(batch)
+                if len(batch) < 100:
+                    break
+                page += 1
+            return [{"id": row.get("name", ""), **row} for row in rows]
         payload = self._send("GET", "/models").json()
         if self.provider == "gemini":
             return [{"id": row["name"], **row} for row in payload.get("models", [])]
@@ -110,6 +134,9 @@ class InferenceClient:
                 body["max_completion_tokens"] = body.pop("max_tokens")
             body.setdefault("reasoning_effort", os.getenv("GENIE_REASONING_EFFORT", "low"))
             body.setdefault("include_reasoning", False)
+        if self.provider == "cloudflare":
+            body.pop("reasoning_budget", None)
+            body.setdefault("reasoning_effort", os.getenv("GENIE_REASONING_EFFORT", "low"))
         return self._send("POST", "/chat/completions", json=body).json()
 
     def _gemini_complete(self, model, messages, options):
@@ -226,6 +253,9 @@ class InferenceClient:
                 body["max_completion_tokens"] = body.pop("max_tokens")
             body.setdefault("reasoning_effort", os.getenv("GENIE_REASONING_EFFORT", "low"))
             body.setdefault("include_reasoning", False)
+        if self.provider == "cloudflare":
+            body.pop("reasoning_budget", None)
+            body.setdefault("reasoning_effort", os.getenv("GENIE_REASONING_EFFORT", "low"))
         with self.client.stream("POST", "/chat/completions", json=body) as response:
             if response.status_code >= 400:
                 raise InferenceFailure(response.status_code, "stream")
@@ -248,8 +278,10 @@ def configured_client(path=Path(".env"), timeout=35.0, retries=1, max_requests=N
     clients = []
     for name, model in routes:
         try:
+            account_id = local_credential("CLOUDFLARE_ACCOUNT_ID", path) if name == "cloudflare" else None
+            base = PROVIDER_BASES[name]
             clients.append((name, model, InferenceClient(local_credential(PROVIDER_KEYS[name], path),
-                provider=name, timeout=timeout, retries=retries)))
+                provider=name, base=base, account_id=account_id, timeout=timeout, retries=retries)))
         except RuntimeError:
             if (name, model) == routes[0]:
                 raise
