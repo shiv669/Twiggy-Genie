@@ -45,14 +45,14 @@
     "id": "restaurant-switch-substitution",
     "branch": "commerce-and-agent",
     "hypothesis": "The executor cannot replace a sole cart item with an eligible candidate from another restaurant, despite preserving same-restaurant replacements.",
-    "status": "CONFIRMED",
-    "evidence": ["twiggy/agent.py", "src/commerce.py", "docs/official-evaluation.md"],
+    "status": "VERIFIED",
+    "evidence": ["twiggy/agent.py", "src/commerce.py", "tests/test_agent.py", "docs/official-evaluation.md"],
     "affected_component": "agent substitution planning",
     "severity": "P1",
     "estimated_effort": "1-2 hours",
     "dependencies": [],
-    "next_action": "Reproduce against actual MCP and implement explicit restaurant-change proposal with atomic commit.",
-    "regression_test": "Switch proposal preserves cart until user chooses; atomic switch succeeds only at current revision; multi-item switch asks before mutation.",
+    "next_action": "Exercise the proposal and switch through authenticated MCP against disposable PostgreSQL; verify current catalogue candidate and persisted cart.",
+    "regression_test": "Unit cases verify read-only proposal, explicit named choice, plain-yes clarification, multi-item preservation, and stale revision rejection.",
     "commit": "pending"
   },
   {

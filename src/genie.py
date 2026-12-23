@@ -189,6 +189,18 @@ def safe_result(outcome):
     if code == "CLARIFICATION_REQUIRED":
         return {"code": code, "question": data.get("question", "What would you prefer?"),
                 "text": data.get("question", "What would you prefer?")}
+    if code == "RESTAURANT_SWITCH_REQUIRES_CONFIRMATION":
+        candidate = data.get("candidate", {})
+        dish = candidate.get("dish", {})
+        restaurant = candidate.get("restaurant", {})
+        name = restaurant.get("name", "the other restaurant")
+        dish_name = dish.get("name", "that dish")
+        price = dish.get("price_rupees")
+        amount = f" for ₹{price}" if isinstance(price, int) else ""
+        question = f"I found {dish_name} at {name}{amount}. Should I switch this single-item cart? Reply 'switch to {name}' to approve, or keep the current cart."
+        return {"code": code, "recommendations": [{"dish_name": dish_name,
+                "restaurant_name": name, "price_rupees": price,
+                "eta_minutes": candidate.get("eta_minutes")}], "text": question}
     if (code in ("OK", "PREVIEW_READY") and isinstance(data, dict) and "items" in data and
             (not data["items"] or "dish_id" in data["items"][0])):
         return {"code": code, "cart": data, "text": "I updated your cart. Please review the order details."}

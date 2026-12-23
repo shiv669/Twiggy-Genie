@@ -216,6 +216,128 @@ def test_ambiguous_quantity_leaves_existing_cart_untouched():
     assert all(name != "add_to_cart" for name, _ in tools.calls)
 
 
+class SwitchTools:
+    def __init__(self, item_count=1):
+        self.calls = []
+        self.cart = {"items": [{"dish_id": "D-OLD", "dish_name": "Paneer Curry",
+                                "quantity": 1, "unit_price_rupees": 409,
+                                "line_total_rupees": 409} for _ in range(item_count)],
+                     "restaurant": {"id": "R-OLD", "name": "Old Kitchen"},
+                     "revision": 7, "grand_total_rupees": 409 * item_count}
+        self.old = item("D-OLD", "R-OLD", 409, 30, 4.1)
+        self.old["dish"].update(name="Paneer Curry", spice_level=2, veg_type="veg", allergens=[])
+        self.new = item("D-NEW", "R-NEW", 231, 28, 4.4)
+        self.new["dish"].update(name="Paneer Curry", spice_level=1, veg_type="veg", allergens=[])
+        self.old["restaurant"]["name"] = "Old Kitchen"
+        self.new["restaurant"]["name"] = "New Kitchen"
+
+    async def call(self, name, arguments=None):
+        args = arguments or {}
+        self.calls.append((name, args))
+        if name == "view_cart":
+            return {"ok": True, "code": "OK", "data": self.cart}
+        if name == "get_menu":
+            rows = [self.old] if args.get("restaurant_id") == "R-OLD" else [self.new]
+            return {"ok": True, "code": "OK", "data": {"items": rows, "has_more": False}}
+        if name == "search_restaurants":
+            return {"ok": True, "code": "OK", "data": {"items": [self.new], "total_count": 1,
+                    "has_more": False, "offset": 0}}
+        if name == "add_to_cart":
+            if self.cart["revision"] != args.get("expected_revision"):
+                return {"ok": False, "code": "CART_CHANGED"}
+            self.cart = {"items": [{"dish_id": "D-NEW", "dish_name": "Paneer Curry",
+                                    "quantity": args["quantity"], "unit_price_rupees": 231,
+                                    "line_total_rupees": 231 * args["quantity"]}],
+                         "restaurant": {"id": "R-NEW", "name": "New Kitchen"},
+                         "revision": 8, "grand_total_rupees": 231 * args["quantity"]}
+            return {"ok": True, "code": "OK", "data": self.cart}
+        raise AssertionError(name)
+
+
+def switch_ledger():
+    ledger = new_ledger({"diet": "veg", "allergens": ["peanut"], "city": "Bengaluru", "budget": 240})
+    ledger.cart_revision = 7
+    return ledger
+
+
+def test_cross_restaurant_substitution_requires_visible_decision_before_atomic_replace():
+    import asyncio
+    from twiggy.agent import Session
+
+    tools = SwitchTools()
+    ledger = switch_ledger()
+    intent = ConstraintUpdate(operation="replace", dish_preference="Paneer", spice_relation="less")
+    proposed = asyncio.run(deterministic_execute(tools, ledger, intent, "structured", Trace("structured", "switch")))
+    assert proposed["code"] == "RESTAURANT_SWITCH_REQUIRES_CONFIRMATION"
+    assert not any(name == "add_to_cart" for name, _ in tools.calls)
+    assert tools.cart["items"][0]["dish_id"] == "D-OLD"
+
+    session = object.__new__(Session)
+    session.tools, session.ledger = tools, ledger
+    session.trace, session.strategy = Trace("structured", "switch-confirm"), "structured"
+    session.conversation, session.profile = [], {}
+    session.inference, session.model = None, "test"
+    confirmed = asyncio.run(session.turn("switch to New Kitchen"))
+    assert confirmed["ok"] and tools.cart["items"][0]["dish_id"] == "D-NEW"
+    replacement = next(args for name, args in tools.calls if name == "add_to_cart")
+    assert replacement["action"] == "replace" and replacement["expected_revision"] == 7
+
+
+def test_switch_proposal_plain_yes_and_multi_item_cart_do_not_mutate():
+    import asyncio
+    from twiggy.agent import Session
+
+    for count, reply, expected in ((1, "yes", "CLARIFICATION_REQUIRED"),
+                                   (2, "switch to New Kitchen", "RESTAURANT_SWITCH_REQUIRES_CONFIRMATION")):
+        tools, ledger = SwitchTools(count), switch_ledger()
+        intent = ConstraintUpdate(operation="replace", dish_preference="Paneer", spice_relation="less")
+        proposed = asyncio.run(deterministic_execute(tools, ledger, intent, "structured", Trace("structured", "switch")))
+        if count == 2:
+            assert proposed["code"] != "RESTAURANT_SWITCH_REQUIRES_CONFIRMATION"
+            assert not any(name == "add_to_cart" for name, _ in tools.calls)
+            continue
+        session = object.__new__(Session)
+        session.tools, session.ledger = tools, ledger
+        session.trace, session.strategy = Trace("structured", "switch-confirm"), "structured"
+        session.conversation, session.profile = [], {}
+        session.inference, session.model = None, "test"
+        result = asyncio.run(session.turn(reply))
+        assert result["code"] == expected
+        assert not any(name == "add_to_cart" for name, _ in tools.calls)
+
+
+def test_stale_switch_confirmation_preserves_actual_cart():
+    import asyncio
+    from twiggy.agent import Session
+
+    tools, ledger = SwitchTools(), switch_ledger()
+    proposal = {"old_dish_id": "D-OLD", "new_dish_id": "D-NEW", "quantity": 1,
+                "cart_revision": 6, "old_restaurant_id": "R-OLD", "restaurant_id": "R-NEW",
+                "restaurant_name": "New Kitchen", "dish_name": "Paneer Curry", "budget": 240,
+                "spice_relation": "less", "old_spice_level": 2}
+    ledger.current["pending_restaurant_switch"] = Fact(proposal, "agent_candidate", "pending_user_decision", "one_use")
+    session = object.__new__(Session)
+    session.tools, session.ledger = tools, ledger
+    session.trace, session.strategy = Trace("structured", "stale-switch"), "structured"
+    session.conversation, session.profile = [], {}
+    session.inference, session.model = None, "test"
+    result = asyncio.run(session.turn("switch to New Kitchen"))
+    assert result["code"] == "CART_CHANGED"
+    assert tools.cart["items"][0]["dish_id"] == "D-OLD"
+    assert not any(name == "add_to_cart" for name, _ in tools.calls)
+
+
+def test_switch_proposal_has_consumer_facing_confirmation_copy():
+    from src.genie import safe_result
+
+    result = safe_result({"ok": True, "code": "RESTAURANT_SWITCH_REQUIRES_CONFIRMATION", "data": {
+        "candidate": {"dish": {"name": "Paneer Curry", "price_rupees": 231},
+                      "restaurant": {"name": "New Kitchen"}, "eta_minutes": 28}}})
+    assert "₹231" in result["text"]
+    assert "switch to New Kitchen" in result["text"]
+    assert result["recommendations"][0]["dish_name"] == "Paneer Curry"
+
+
 class PlannerStub:
     def __init__(self):
         self.paths = iter(("search", "add"))

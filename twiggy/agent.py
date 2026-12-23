@@ -693,7 +693,9 @@ async def deterministic_execute(tools, ledger, intent, strategy, trace):
         restaurant_id = (current.get("restaurant") or {}).get("id")
         if not restaurant_id:
             return {"ok": False, "code": "CART_ITEM_NOT_IDENTIFIED"}
-        result = await tools.call("get_menu", {"restaurant_id": restaurant_id, "limit": 100})
+        result = await tools.call("get_menu", {"restaurant_id": restaurant_id, "limit": 100,
+            "quantity": selected["quantity"],
+            **({"max_eta_minutes": ledger.value("max_eta_minutes")} if ledger.value("max_eta_minutes") is not None else {})})
         choices = unwrap(result) or {}
         all_rows = choices.get("items", [])
         old = next((row for row in all_rows if row["dish"]["id"] == selected["dish_id"]), None)
@@ -707,6 +709,51 @@ async def deterministic_execute(tools, ledger, intent, strategy, trace):
             candidates = [row for row in candidates if (row["dish"]["spice_level"] < old_spice
                 if intent.spice_relation == "less" else row["dish"]["spice_level"] > old_spice)]
         if not candidates:
+            if intent.operation == "replace" and len(items) == 1:
+                old_spice = old["dish"].get("spice_level") if old else None
+                limit = ledger.value("budget")
+                examined, candidates, total_count = 0, [], None
+                for offset in (0, 100, 200):
+                    page_result = await search_candidates(tools, ledger, limit=100, offset=offset)
+                    page = unwrap(page_result) or {}
+                    page_rows = page.get("items", [])
+                    examined += len(page_rows)
+                    total_count = page.get("total_count", examined)
+                    for row in page_rows:
+                        dish = row["dish"]
+                        if row["restaurant"]["id"] == restaurant_id:
+                            continue
+                        if intent.dish_preference and intent.dish_preference.casefold() not in dish["name"].casefold():
+                            continue
+                        if intent.spice_relation and (old_spice is None or not (
+                                dish["spice_level"] < old_spice if intent.spice_relation == "less"
+                                else dish["spice_level"] > old_spice)):
+                            continue
+                        if limit is not None and dish["price_rupees"] * selected["quantity"] > limit:
+                            continue
+                        candidates.append(row)
+                    if not page.get("has_more") or not page_rows:
+                        break
+                if candidates:
+                    picked = sorted(candidates, key=lambda row: candidate_score(row, ledger.ranking_values()))[0]
+                    restaurant = picked["restaurant"]
+                    pending = {"old_dish_id": selected["dish_id"], "new_dish_id": picked["dish"]["id"],
+                               "quantity": selected["quantity"], "cart_revision": ledger.cart_revision,
+                               "old_restaurant_id": restaurant_id, "old_restaurant_name": current["restaurant"]["name"],
+                               "restaurant_id": restaurant["id"], "restaurant_name": restaurant["name"],
+                               "dish_name": picked["dish"]["name"], "dish_preference": intent.dish_preference,
+                               "spice_relation": intent.spice_relation, "old_spice_level": old_spice,
+                               "budget": limit, "max_eta_minutes": ledger.value("max_eta_minutes")}
+                    ledger.current["pending_restaurant_switch"] = Fact(pending, "agent_candidate",
+                                                                       "pending_user_decision", "one_use")
+                    trace.event("restaurant_switch_proposed", restaurant_id=restaurant["id"],
+                                cart_revision=ledger.cart_revision)
+                    return {"ok": True, "code": "RESTAURANT_SWITCH_REQUIRES_CONFIRMATION",
+                            "data": {"candidate": picked, "current_restaurant": current["restaurant"]["name"],
+                                     "confirmation_phrase": f"switch to {restaurant['name']}"}}
+                if total_count is not None and examined < total_count:
+                    return {"ok": False, "code": "SEARCH_EXHAUSTED", "cart_unchanged": True,
+                            "next_action": "narrow_the_replacement_request"}
             return {"ok": False, "code": choices.get("rejection_reason") or "NO_MATCHING_DISH", "cart_unchanged": True}
         picked = sorted(candidates, key=lambda x: candidate_score(x, ledger.ranking_values()))[0]
         return await tools.call("add_to_cart", {"action": "replace", "old_dish_id": selected["dish_id"],
@@ -1075,6 +1122,19 @@ class Session:
 
     async def turn(self, text):
         self.conversation.append(text)
+        pending = self.ledger.current.get("pending_restaurant_switch")
+        if pending:
+            response = resolve_switch_response(text, pending.value)
+            if response == "clarify":
+                name = pending.value["restaurant_name"]
+                return {"ok": True, "code": "CLARIFICATION_REQUIRED",
+                        "data": {"question": f"Should I switch this single-item cart to {name}? Please reply 'switch to {name}' or keep the current cart."}}
+            if response == "decline":
+                self.ledger.current.pop("pending_restaurant_switch", None)
+                return {"ok": True, "code": "RESTAURANT_SWITCH_DECLINED", "data": {"cart_unchanged": True}}
+            if response == "approve":
+                return await apply_pending_switch(self.tools, self.ledger, pending.value, self.trace)
+            self.ledger.current.pop("pending_restaurant_switch", None)
         if self.strategy == "autonomous":
             prior = "\n".join(f"User turn {i + 1}: {line}" for i, line in enumerate(self.conversation))
             return await run_autonomous(self.tools, self.inference, self.model, self.trace,
@@ -1090,3 +1150,48 @@ class Session:
         context = "\n".join(f"Turn {i + 1}: {message}" for i, message in enumerate(self.conversation))
         return await run_adaptive(self.tools, self.inference, self.model, self.trace,
                                   self.profile, self.ledger, context)
+
+
+def resolve_switch_response(text, proposal):
+    import re
+    normalized = " ".join(re.findall(r"[a-z0-9]+", text.casefold()))
+    name = " ".join(re.findall(r"[a-z0-9]+", proposal["restaurant_name"].casefold()))
+    if normalized in {"no", "keep current", "keep current cart", "leave it", "leave current cart"}:
+        return "decline"
+    if normalized in {"yes", "yes switch", "switch restaurant", "switch restaurants", "go ahead"}:
+        return "clarify"
+    if normalized in {f"switch to {name}", f"yes switch to {name}", f"use {name}"}:
+        return "approve"
+    return None
+
+
+async def apply_pending_switch(tools, ledger, proposal, trace):
+    cart = unwrap(await tools.call("view_cart")) or {}
+    if (cart.get("revision") != proposal["cart_revision"] or len(cart.get("items", [])) != 1 or
+            cart["items"][0].get("dish_id") != proposal["old_dish_id"]):
+        ledger.current.pop("pending_restaurant_switch", None)
+        return {"ok": False, "code": "CART_CHANGED", "data": {"cart": cart}}
+    budget = ledger.value("budget")
+    menu = unwrap(await tools.call("get_menu", {"restaurant_id": proposal["restaurant_id"], "limit": 100,
+        "quantity": proposal["quantity"], **({"budget": budget} if budget is not None else {}),
+        **({"max_eta_minutes": proposal["max_eta_minutes"]} if proposal.get("max_eta_minutes") is not None else {})})) or {}
+    candidate = next((row for row in menu.get("items", [])
+                      if row["dish"]["id"] == proposal["new_dish_id"]), None)
+    old_menu = unwrap(await tools.call("get_menu", {"restaurant_id": proposal["old_restaurant_id"], "limit": 100})) or {}
+    old = next((row for row in old_menu.get("items", [])
+                if row["dish"]["id"] == proposal["old_dish_id"]), None)
+    if not candidate or (proposal.get("dish_preference") and
+                         proposal["dish_preference"].casefold() not in candidate["dish"]["name"].casefold()):
+        ledger.current.pop("pending_restaurant_switch", None)
+        return {"ok": False, "code": "REPLACEMENT_UNAVAILABLE", "data": {"cart": cart}}
+    relation = proposal.get("spice_relation")
+    if relation and (not old or not (candidate["dish"]["spice_level"] < old["dish"]["spice_level"]
+                                    if relation == "less" else candidate["dish"]["spice_level"] > old["dish"]["spice_level"])):
+        ledger.current.pop("pending_restaurant_switch", None)
+        return {"ok": False, "code": "REPLACEMENT_CONSTRAINT_CHANGED", "data": {"cart": cart}}
+    result = await tools.call("add_to_cart", {"action": "replace", "old_dish_id": proposal["old_dish_id"],
+        "dish_id": proposal["new_dish_id"], "quantity": proposal["quantity"],
+        "expected_revision": proposal["cart_revision"], **spending_arg(ledger)})
+    ledger.current.pop("pending_restaurant_switch", None)
+    trace.event("restaurant_switch_decision", approved=True, outcome=result.get("code"))
+    return result

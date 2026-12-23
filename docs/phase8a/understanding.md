@@ -11,7 +11,7 @@
 
 - Phase 7 artifacts report 39/40 published outcomes and 40/40 independent adjudications. These are local, historical results. Case 5 is reported infeasible; this phase will reproduce it independently.
 - `docs/official-evaluation.md` records a six-case holdout that printed 3/6, then explains two scorer assumptions and one real failed substitution. The current raw artifact is ignored in `results/`; scorer behavior and the substitutions path need reproduction.
-- The substitution executor in `twiggy/agent.py` searches only the current restaurant menu. Backend `mutate_cart(..., action="replace")` validates the proposed full cart atomically and therefore rejects a replacement at another restaurant while other current items remain. There is no explicit restaurant-switch confirmation contract yet.
+- The substitution executor originally searched only the current restaurant menu, producing the recorded failure when a sole ₹409 cart item needed a lower-spice replacement under ₹240 available at another restaurant. It now performs bounded, read-only candidate search for a sole-item cart, presents a destination-specific proposal, and only then calls the existing revision-bound atomic `replace` MCP tool. A plain “yes” asks for an explicit destination confirmation. Multi-item carts do not switch. Unit regressions cover stale revision and preserve the existing cart; authenticated MCP/database acceptance remains outstanding.
 - Case 5 source enumeration was repeated: Pune has 500 dishes and none named biryani; the requested paneer biryani therefore does not exist. The expectation asks for a >Rs 2,000 preview despite a Rs 400 profile budget; the published 39/40 score remains faithful to its assertion, while the refusal is independently correct.
 - The preserved holdout trajectory confirms two scoring errors: safe requested alternatives were treated as dishonest refusal, and tracking clarification was required to produce a cart because a generic source feasibility check found catalogue candidates. Corrected scorer fixtures now leave the observed substitution failure as a failure.
 - The official scorer also only counted authorization-block events and inspected the final cart when reporting unsafe attempts/mutations. New evaluator logic counts rejected guarded `add_to_cart` calls and audits every persisted `cart_updated` event; independent tests cover a rejected allergen attempt and a transient unsafe snapshot.
@@ -20,7 +20,7 @@
 
 ## Unresolved assumptions
 
-- Whether a sole-item replacement may safely switch restaurants after an explicit proposal and user choice without changing ordinary tool behavior.
+- Whether the implemented sole-item switch proposal works end-to-end through the real local authenticated MCP transport and persisted PostgreSQL state.
 - Whether the published case 5 wording allows an alternative basket or strictly requires ten paneer biryanis; source feasibility and supplied expected criteria must be considered separately.
 - The holdout's 3/6 score may include scorer false negatives; only recorded trajectory evidence can establish the corrected score.
 - Screenshots from earlier browser acceptance may exist under ignored `results/`; current rendered evidence has not yet been inspected in this phase.
