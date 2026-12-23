@@ -37,13 +37,13 @@ def test_estimator_counts_prompt_and_bounded_output():
     msgs = [{"role": "user", "content": "hi"}]
     payload = {"messages": msgs, "tools": [], "response_format": None}
     assert inference_budget.estimate_request_tokens(msgs, {"max_tokens": 20}) == (
-        (len(json.dumps(payload, ensure_ascii=False, separators=(",", ":"))) + 2) // 4 + 20)
+        len(json.dumps(payload, ensure_ascii=False, separators=(",", ":")).encode("utf-8")) + 20)
     assert inference_budget.estimate_request_tokens(msgs, {"max_tokens": 9000}) <= 4096 + 100
 
 
 @pytest.mark.parametrize(("model", "expected"), [
-    ("@cf/openai/gpt-oss-120b", 32),
-    ("@cf/openai/gpt-oss-20b", 13),
+    ("@cf/openai/gpt-oss-120b", 34),
+    ("@cf/openai/gpt-oss-20b", 14),
 ])
 def test_cloudflare_neuron_estimate_uses_model_input_and_output_rates(model, expected):
     msgs = [{"role": "user", "content": "hi"}]

@@ -1,8 +1,8 @@
 """Atomic conservative daily capacity reservations for hosted inference."""
 
 import json
-import os
 import math
+import os
 from datetime import datetime, timezone
 
 from db import connect
@@ -25,7 +25,8 @@ def estimate_request_tokens(messages, options):
     prompt_text = json.dumps({"messages": messages, "tools": options.get("tools", []),
                               "response_format": options.get("response_format")},
                              ensure_ascii=False, separators=(",", ":"))
-    prompt = (len(prompt_text) + 2) // 4
+    # UTF-8 byte length bounds token count conservatively, including mixed scripts.
+    prompt = len(prompt_text.encode("utf-8"))
     completion = options.get("max_tokens", options.get("max_completion_tokens", 450))
     try:
         completion = max(1, min(int(completion), 4096))
