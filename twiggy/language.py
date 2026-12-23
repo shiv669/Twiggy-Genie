@@ -93,6 +93,7 @@ def normalize_user_text(message: str) -> str:
     if not isinstance(message, str):
         raise TypeError("message must be text")
     text = unicodedata.normalize("NFKC", message).translate(_DIGITS).casefold()
+    text = re.sub(r"(?<=\d),(?=\d{3}(?:\D|$))", "", text)
     for source, target in _DEVANAGARI_PHRASES.items():
         text = text.replace(source, target)
     for source, target in _DEVANAGARI_NUMBERS.items():
@@ -128,6 +129,7 @@ def _read_number(value: str) -> int | None:
 def _extract_budget(text: str) -> int | None:
     number = _number_pattern()
     patterns = (
+        rf"\b(?:my\s+)?(?:spending\s+)?(?:limit|cap|budget)\s+to\s+({number})\b",
         rf"\b({number})(?:\s+rupees?)?\s+(?:under|up to|within)\b",
         rf"\b(?:under|below|less than|up to|within|budget(?: of)?)\s+({number})\b(?!\s+(?:minutes?|mins?)\b)",
         rf"\u20b9\s*({number})\b",

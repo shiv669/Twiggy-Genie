@@ -55,3 +55,7 @@ def test_devanagari_digits_and_rupee_symbol_are_normalized():
     assert value.budget_rupees == numeric.budget_rupees == 300
     rupee = normalize_request("vegetarian options under \u20b9 280")
     assert rupee.budget_rupees == 280
+
+
+def test_explicit_temporary_limit_change_is_extracted():
+    assert normalize_request("raise my spending limit to 1,000 rupees").budget_rupees == 1000
