@@ -48,7 +48,9 @@ genie_origins = [entry.strip() for entry in os.getenv('GENIE_ALLOWED_ORIGINS', '
 if genie_origins:
     app.add_middleware(CORSMiddleware, allow_origins=genie_origins, allow_credentials=False,
                        allow_methods=['GET', 'POST', 'PATCH', 'DELETE', 'OPTIONS'],
-                       allow_headers=['Authorization', 'Content-Type', 'Last-Event-ID'])
+                       allow_headers=['Authorization', 'Content-Type', 'Last-Event-ID',
+                                       'MCP-Protocol-Version', 'MCP-Session-Id'],
+                       expose_headers=['MCP-Protocol-Version', 'MCP-Session-Id'])
 attempts = defaultdict(deque)
 attempt_lock = threading.Lock()
 

@@ -1,4 +1,4 @@
-param([int]$ApiPort = 3001, [int]$DbPort = 55432, [switch]$GenieAcceptance, [switch]$GenieOnly, [switch]$GenieRestart, [switch]$GenieFault, [switch]$GenieReceiptFault, [switch]$WebAcceptance, [switch]$WebFaultAcceptance, [switch]$OfficialEval, [switch]$AdversarialEval, [switch]$GenieHoldout, [switch]$FeatureAcceptance, [switch]$GroupAcceptance, [switch]$Phase8BGeneralization, [ValidateSet('development', 'unseen_holdout')][string[]]$Phase8BPartitions = @('development', 'unseen_holdout'), [string[]]$GenieHoldoutScenario, [string]$GenieHoldoutOutput = 'results/phase7-genie-holdout.json', [string]$CasesFile, [string]$Partition = 'all', [int[]]$OfficialCases)
+param([int]$ApiPort = 3001, [int]$DbPort = 55432, [switch]$GenieAcceptance, [switch]$GenieOnly, [switch]$GenieRestart, [switch]$GenieFault, [switch]$GenieReceiptFault, [switch]$WebAcceptance, [switch]$WebFaultAcceptance, [switch]$OfficialEval, [switch]$AdversarialEval, [switch]$GenieHoldout, [switch]$FeatureAcceptance, [switch]$GroupAcceptance, [switch]$McpAppsAcceptance, [switch]$Phase8BGeneralization, [ValidateSet('development', 'unseen_holdout')][string[]]$Phase8BPartitions = @('development', 'unseen_holdout'), [string[]]$GenieHoldoutScenario, [string]$GenieHoldoutOutput = 'results/phase7-genie-holdout.json', [string]$CasesFile, [string]$Partition = 'all', [int[]]$OfficialCases)
 
 $ErrorActionPreference = 'Stop'
 $repo = Split-Path -Parent $PSScriptRoot
@@ -24,6 +24,7 @@ if ($GenieAcceptance) { $env:GENIE_LOCAL_DEBUG = '1' }
 if ($GenieFault) { $env:GENIE_MODEL = 'nvidia/twiggy-unavailable-model-probe' }
 if ($WebFaultAcceptance) { $env:GENIE_MODEL = 'nvidia/twiggy-unavailable-model-probe'; $env:GENIE_BROWSER_PROVIDER_FAULT = '1' }
 if ($GenieReceiptFault) { $env:GENIE_TEST_MODE = '1'; $env:GENIE_TEST_CRASH_AFTER_MCP_PLACEMENT = '1' }
+if ($McpAppsAcceptance) { $env:GENIE_ALLOWED_ORIGINS = 'http://127.0.0.1:8080,http://localhost:8080' }
 Remove-Item Env:DATABASE_URL -ErrorAction SilentlyContinue
 Remove-Item Env:TWIGGY_ENV -ErrorAction SilentlyContinue
 Push-Location $repo
@@ -59,7 +60,7 @@ try {
         @('scripts/mcp_acceptance.py',"http://127.0.0.1:$ApiPort"),
         @('scripts/mcp_security.py',"http://127.0.0.1:$ApiPort")
     )
-    if ($GenieOnly -and -not ($GenieAcceptance -or $GenieFault -or $GenieReceiptFault -or $WebAcceptance -or $WebFaultAcceptance -or $OfficialEval -or $AdversarialEval -or $GenieHoldout -or $FeatureAcceptance -or $GroupAcceptance -or $Phase8BGeneralization)) { throw '-GenieOnly requires an acceptance mode' }
+    if ($GenieOnly -and -not ($GenieAcceptance -or $GenieFault -or $GenieReceiptFault -or $WebAcceptance -or $WebFaultAcceptance -or $OfficialEval -or $AdversarialEval -or $GenieHoldout -or $FeatureAcceptance -or $GroupAcceptance -or $McpAppsAcceptance -or $Phase8BGeneralization)) { throw '-GenieOnly requires an acceptance mode' }
     if ($GenieOnly) { $commands = @() }
     foreach ($arguments in $commands) {
         Write-Output ('RUN ' + ($arguments -join ' '))
@@ -75,6 +76,11 @@ try {
         Write-Output 'RUN scripts/group_api_acceptance.py'
         & $python scripts/group_api_acceptance.py "http://127.0.0.1:$ApiPort"
         if ($LASTEXITCODE -ne 0) { throw 'Group API acceptance failed' }
+    }
+    if ($McpAppsAcceptance) {
+        Write-Output 'RUN scripts/mcp_apps_host_acceptance.py'
+        & $python scripts/mcp_apps_host_acceptance.py "http://127.0.0.1:$ApiPort"
+        if ($LASTEXITCODE -ne 0) { throw 'MCP Apps host acceptance failed' }
     }
     if ($Phase8BGeneralization) {
         foreach ($partitionName in $Phase8BPartitions) {

@@ -78,7 +78,7 @@ For totals above Rs 2,000, call `preview_order`, show the exact total, then call
 
 Set `MCP_ALLOWED_HOSTS` to exact public Host header values and optionally `MCP_ALLOWED_ORIGINS` for trusted browser clients. Keep PostgreSQL credentials in environment variables. Run one server worker if legacy session support is required; the SDK stores legacy transport sessions per process. The modern protocol is sessionless. Use HTTPS at the public edge. Migrations and seeding are separate operator steps.
 
-Catalogue allergen labels are used as supplied; an unknown label fails closed, but an unlisted ingredient cannot be inferred from the dataset. MCP Apps are supported by the SDK but a compatible rendered client was unavailable here, so the structured tool responses remain the complete interface. OpenTelemetry API is present but its SDK/exporter is absent; JSON traces are emitted to the server log without tokens or addresses.
+Catalogue allergen labels are used as supplied; an unknown label fails closed, but an unlisted ingredient cannot be inferred from the dataset. `view_cart` also declares an interactive MCP App resource. It was rendered and its quantity edit exercised in the official ext-apps `basic-host` example with a disposable local token. That verifies the example host only; production assistant hosts have not been tested. Ordinary clients retain the structured tool response. Collaborative group carts support invitations, member-owned items and individual restrictions; group checkout is not integrated yet. OpenTelemetry API is present but its SDK/exporter is absent; JSON traces are emitted to the server log without tokens or addresses.
 
 ## Public Sydney deployment
 

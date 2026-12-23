@@ -16,7 +16,7 @@ const bundle = await build({
   target: ["es2022"],
 });
 const script = bundle.outputFiles[0].text.replace(/<\/script/gi, "<\\/script");
-const html = shell.replace("__APP_SCRIPT__", script);
+const html = shell.replace("__APP_SCRIPT__", () => script);
 if (html === shell) throw new Error("MCP App script marker is missing");
 const output = path.join(root, "src", "mcp_apps", "cart.html");
 await mkdir(path.dirname(output), { recursive: true });
