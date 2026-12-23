@@ -5,9 +5,9 @@
 | Agent reliability | Verified targeted correction | Read-only write gate and quantity follow-up regressions, 30 tests | `0fe9c58` |
 | Group cart domain | Verified foundation | PostgreSQL migration 005 and per-member item/ownership checks, 3 tests | `380a3f8` |
 | Group HTTP surface | Verified local | Three isolated evaluation identities; 12 API assertions | `530155f` |
-| MCP Apps cart | Verified in the official ext-apps example host | Authenticated discovery/resource/tool call, browser-rendered cart, quantity edit persisted; ordinary MCP fallback retained | `41c3bd0` + pending CORS/build correction |
-| Consumer group controls | Verified local | Two-user Playwright create/invite/join/add/reload; clearly reports group checkout unavailable | `aed8862` |
-| Release candidate | Not deployed | Existing AWS resources unchanged; NVIDIA entitlement and full service deployment unresolved | pending |
+| MCP Apps cart | Verified in the official ext-apps example host | Authenticated discovery/resource/tool call, browser-rendered cart, quantity edit persisted; ordinary MCP fallback retained | `c501219` |
+| Consumer group controls | Verified local | Production browser suite: two tests passed; group journey created/invited/joined, added an eligible item, reloaded as owner, and retained shared state. One provider-fault test was skipped. Screenshot: `results/genie-browser/group-cart-mobile-390.png` | `aed8862` |
+| Release candidate | Not deployed | Existing AWS resources unchanged; NVIDIA entitlement and full service deployment unresolved. The local full browser acceptance run passed consumer and group flows (2 passed, 1 skipped). | pending |
 
 Group checkout intentionally remains unavailable because the order schema and existing atomic confirmation protocol have not yet been extended to group-owned snapshots.
 
