@@ -1,5 +1,6 @@
 param(
-    [Parameter(Mandatory=$true)][string]$ApprovalPhrase
+    [string]$ApprovalPhrase,
+    [switch]$UpdateExisting
 )
 $ErrorActionPreference = 'Stop'
 $region = 'ap-southeast-2'
@@ -7,7 +8,7 @@ $account = '642804682752'
 $serviceName = 'twiggy-genie-api'
 $databaseName = 'twiggy-genie-db'
 $secretFile = Join-Path $PSScriptRoot '.secrets.clixml'
-if ($ApprovalPhrase -ne 'CREATE TWIGGY $30/MONTH') { throw 'Approval phrase does not match the reviewed resource plan' }
+if (-not $UpdateExisting -and $ApprovalPhrase -ne 'CREATE TWIGGY $30/MONTH') { throw 'Creating resources requires the reviewed approval phrase; use -UpdateExisting for the existing Twiggy footprint' }
 $identity = aws sts get-caller-identity --region $region --output json | ConvertFrom-Json
 if ($LASTEXITCODE -ne 0 -or $identity.Account -ne $account) { throw 'Unexpected AWS account' }
 Set-Location (Resolve-Path (Join-Path $PSScriptRoot '..'))
@@ -61,6 +62,9 @@ function Wait-For([scriptblock]$probe, [string]$label) {
 
 $existingService = @(Read-Services)
 $existingDatabase = @(Read-Databases)
+if ($UpdateExisting -and ($existingService.Count -ne 1 -or $existingDatabase.Count -ne 1)) {
+    throw 'UpdateExisting requires the exact existing Twiggy service and database'
+}
 if (-not (Test-Path $secretFile)) {
     if ($existingDatabase.Count -gt 0) { throw 'Database exists but local encrypted Twiggy secrets are missing' }
     @{master=(ConvertTo-SecureString (New-HexSecret) -AsPlainText -Force);
@@ -68,7 +72,18 @@ if (-not (Test-Path $secretFile)) {
 }
 $secrets = Import-Clixml -LiteralPath $secretFile
 $master = From-Secure $secrets.master
-$appPassword = From-Secure $secrets.app
+$oldAppPassword = From-Secure $secrets.app
+if ($secrets.pendingApp) {
+    $appPointer = [Runtime.InteropServices.Marshal]::SecureStringToBSTR($secrets.pendingApp)
+    try { $appPassword = [Runtime.InteropServices.Marshal]::PtrToStringBSTR($appPointer) }
+    finally { [Runtime.InteropServices.Marshal]::ZeroFreeBSTR($appPointer) }
+} else {
+    $appPassword = New-HexSecret
+    $secrets.pendingApp = ConvertTo-SecureString $appPassword -AsPlainText -Force
+    $pendingPath = Join-Path $PSScriptRoot ('.secrets.pending.' + [guid]::NewGuid().ToString('N') + '.clixml')
+    try { $secrets | Export-Clixml -LiteralPath $pendingPath; Move-Item -LiteralPath $pendingPath -Destination $secretFile -Force }
+    finally { Remove-Item -LiteralPath $pendingPath -ErrorAction SilentlyContinue }
+}
 if ($existingDatabase.Count -eq 0) {
     Invoke-LightsailJson 'create-relational-database' @{
         relationalDatabaseName=$databaseName; relationalDatabaseBlueprintId='postgres_16';
@@ -146,14 +161,39 @@ if (-not $apiAlreadyPresent) {
 }
 $application = $common.Clone()
 $application.DATABASE_URL = "postgresql://twiggy_app:$appPassword@${dbHost}:5432/twiggy"
-$application.MCP_ALLOWED_HOSTS = 'localhost:8000,127.0.0.1:8000'
+$application.MIGRATION_DATABASE_URL = "postgresql://twiggyadmin:$master@${dbHost}:5432/twiggy"
+$application.TWIGGY_APP_PASSWORD = $appPassword
+$application.TWIGGY_OLD_APP_PASSWORD = $oldAppPassword
+$application.GENIE_PROVIDER = 'cloudflare'
+$application.GENIE_MODEL = '@cf/openai/gpt-oss-120b'
+$application.GENIE_FALLBACKS = ''
+$application.GENIE_DAILY_NEURON_BUDGET = '8000'
+$dotEnvPath = Join-Path (Get-Location) '.env'
+if (-not (Test-Path -LiteralPath $dotEnvPath)) { throw 'Local provider environment file is missing' }
+function Read-DotEnvValue([string]$key) {
+    $line = Get-Content -LiteralPath $dotEnvPath | Where-Object { $_ -match ('^\s*' + [regex]::Escape($key) + '=') } | Select-Object -Last 1
+    if (-not $line) { return '' }
+    $value = ($line -split '=', 2)[1].Trim()
+    if ($value.Length -ge 2 -and (($value.StartsWith('"') -and $value.EndsWith('"')) -or ($value.StartsWith("'") -and $value.EndsWith("'")))) {
+        $value = $value.Substring(1, $value.Length - 2)
+    }
+    return $value
+}
+$cloudflareAccount = Read-DotEnvValue 'CLOUDFLARE_ACCOUNT_ID'
+$cloudflareToken = Read-DotEnvValue 'CLOUDFLARE_API_TOKEN'
+if ($cloudflareAccount -notmatch '^[0-9a-fA-F]{32}$' -or $cloudflareToken.Length -lt 20) {
+    throw 'Cloudflare server credentials are missing or malformed in the local ignored environment file'
+}
+$application.CLOUDFLARE_ACCOUNT_ID = $cloudflareAccount
+$application.CLOUDFLARE_API_TOKEN = $cloudflareToken
+$application.MCP_ALLOWED_HOSTS = "localhost:8000,127.0.0.1:8000,$serviceName.service.local:8000"
 $origin = $publicUrl.TrimEnd('/')
 $clientOrigins = "$origin,http://localhost:6274,http://127.0.0.1:6274"
 $application.MCP_ALLOWED_ORIGINS = $clientOrigins
 $application.GENIE_MCP_URL = 'http://127.0.0.1:8000/mcp'
 $application.WEATHER_ENABLED = 'false'
 $frontend = @{
-    NODE_ENV='production'; PORT='3000'; GENIE_BACKEND_URL='http://localhost:8000';
+    NODE_ENV='production'; PORT='3000'; GENIE_BACKEND_URL="http://$serviceName.service.local:8000";
     WEB_ORIGIN=$origin; MCP_CLIENT_ORIGINS=$clientOrigins
 }
 $history = aws lightsail get-container-service-deployments --region $region --service-name $serviceName --query 'deployments[].{version:version,state:state,publicEndpoint:publicEndpoint,containers:{api:containers.api.image,web:containers.web.image,bootstrap:containers.bootstrap.image}}' --output json | ConvertFrom-Json
@@ -186,6 +226,46 @@ for ($attempt=0; $attempt -lt 60; $attempt++) {
     Start-Sleep -Seconds 10
 }
 if (-not $ready) { throw 'Public readiness did not pass within ten minutes; inspect Twiggy logs' }
+$migrationLog = aws lightsail get-container-log --region $region --service-name $serviceName `
+    --container-name api --query 'logEvents[].message' --output text 2>$null
+if ($migrationLog -notmatch 'RELEASE_DATABASE_OK restaurants=120 dishes=3000 runtime_auth=ok old_auth=rejected old_sessions=0') {
+    throw 'Release migration and credential-rotation evidence was not observed in the API container log'
+}
+$cleanApplication = $application.Clone()
+$cleanApplication.Remove('MIGRATION_DATABASE_URL')
+$cleanApplication.Remove('TWIGGY_APP_PASSWORD')
+$cleanApplication.Remove('TWIGGY_OLD_APP_PASSWORD')
+Invoke-LightsailJson 'create-container-service-deployment' @{
+    serviceName=$serviceName;
+    containers=@{
+        web=@{image=$webImage;environment=$frontend;ports=@{'3000'='HTTP'}};
+        api=@{image=$image;environment=$cleanApplication;ports=@{'8000'='HTTP'}}
+    };
+    publicEndpoint=@{containerName='web';containerPort=3000;healthCheck=@{
+        healthyThreshold=2;unhealthyThreshold=2;timeoutSeconds=5;intervalSeconds=10;
+        path='/ready';successCodes='200'}}
+}
+Wait-For {
+    $progress = aws lightsail get-container-service-deployments --region $region --service-name $serviceName --query 'sort_by(deployments,&version)[-1].state' --output text
+    if ($progress -eq 'ACTIVE') {'READY'} else {$progress}
+} 'Twiggy clean application deployment'
+$ready = $false
+for ($attempt=0; $attempt -lt 60; $attempt++) {
+    try {
+        $reply = Invoke-WebRequest -Uri ($publicUrl.TrimEnd('/') + '/ready') -UseBasicParsing -TimeoutSec 8
+        if ($reply.StatusCode -eq 200) { $ready=$true;break }
+    } catch {}
+    Start-Sleep -Seconds 10
+}
+if (-not $ready) { throw 'Clean public readiness did not pass within ten minutes; inspect Twiggy logs' }
+$secrets = Import-Clixml -LiteralPath $secretFile
+$secrets.app = $secrets.pendingApp
+$secrets.Remove('pendingApp')
+$savedPath = Join-Path $PSScriptRoot ('.secrets.saved.' + [guid]::NewGuid().ToString('N') + '.clixml')
+try { $secrets | Export-Clixml -LiteralPath $savedPath; Move-Item -LiteralPath $savedPath -Destination $secretFile -Force }
+finally { Remove-Item -LiteralPath $savedPath -ErrorAction SilentlyContinue }
+& (Join-Path $PSScriptRoot 'rotate-bootstrap-password.ps1')
+if ($LASTEXITCODE -ne 0) { throw 'The post-release master credential rotation failed' }
 $active = aws lightsail get-container-service-deployments --region $region --service-name $serviceName --query 'sort_by(deployments,&version)[-1].version' --output text
 if ($LASTEXITCODE -ne 0) { throw 'Deployment is ready but its version could not be recorded' }
 $previousVersion = $null

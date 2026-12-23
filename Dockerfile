@@ -18,4 +18,4 @@ COPY --chown=twiggy:twiggy certs/rds-ap-southeast-2.crt /app/certs/rds-ap-southe
 
 USER twiggy
 EXPOSE 8000
-CMD ["sh", "-c", "exec python -m uvicorn server:app --app-dir src --host 0.0.0.0 --port ${PORT:-8000} --workers 1 --no-access-log"]
+CMD ["sh", "/app/scripts/container-entrypoint.sh"]
