@@ -1,11 +1,13 @@
 """Authenticated MCP transport adapters for the authoritative commerce domain."""
 import json
 import logging
+from pathlib import Path
 import time
 import uuid
 from typing import Annotated, Literal
 
 from mcp.server import MCPServer
+from mcp.server.apps import Apps, ResourceCsp
 from mcp.server.mcpserver import Context
 from mcp.server.mcpserver.utilities.func_metadata import UntitledJsonSchema
 from mcp.types import ToolAnnotations
@@ -23,9 +25,16 @@ from domain import canonical_allergens
 
 
 logger = logging.getLogger('twiggy.mcp')
+apps = Apps()
+cart_html = Path(__file__).with_name('mcp_apps').joinpath('cart.html')
+apps.add_html_resource('ui://twiggy/cart.html', cart_html.read_text(encoding='utf-8'),
+                       name='Twiggy Genie cart', title='Your cart',
+                       description='Review authoritative cart items and make validated quantity edits.',
+                       csp=ResourceCsp(connectDomains=[], resourceDomains=[], frameDomains=[], baseUriDomains=[]))
 mcp = MCPServer('Twiggy Genie', version='0.3.0', instructions=(
     'Catalogue exploration does not mutate a cart. All orders are simulated. '
-    'A preview is not authorization to place an order. Never infer consent from a request to find food.'))
+    'A preview is not authorization to place an order. Never infer consent from a request to find food.'),
+    extensions=[apps])
 
 
 class Outcome(BaseModel):
@@ -185,7 +194,9 @@ def add_to_cart(ctx: Context, dish_id: Annotated[str | None, Field(min_length=1,
     return execute(ctx, 'add_to_cart', operation, mutation=True)
 
 
-@mcp.tool(annotations=Read)
+@apps.tool(resource_uri='ui://twiggy/cart.html', name='view_cart', title='View cart',
+            description='Read the authenticated user’s authoritative cart, exact total, restaurant, delivery estimate, restrictions and revision. This does not change state. In MCP Apps hosts, the same result opens a cart view with validated quantity edits; text-only clients receive the ordinary structured result.',
+            annotations=Read)
 def view_cart(ctx: Context) -> Outcome:
     """Read the authenticated user's authoritative cart, total, restrictions and revision without changing state."""
     return execute(ctx, 'view_cart', lambda uid: commerce_view_cart(uid))
@@ -233,6 +244,15 @@ def cancel_order(ctx: Context, order_id: Annotated[str, Field(min_length=1, max_
     return execute(ctx, 'cancel_order', lambda uid: cancel_order_domain(uid, order_id), mutation=True)
 
 
+for registered in mcp._tool_manager._tools.values():
+    arguments_model = registered.fn_metadata.arg_model
+    arguments_model.model_config['extra'] = 'forbid'
+    arguments_model.model_rebuild(force=True)
+    registered.parameters = arguments_model.model_json_schema(schema_generator=UntitledJsonSchema)
+    registered.parameters.pop('title', None)
+
+for binding in apps.tools():
+    mcp.add_tool(binding.fn, **binding.kwargs, meta=binding.meta)
 for registered in mcp._tool_manager._tools.values():
     arguments_model = registered.fn_metadata.arg_model
     arguments_model.model_config['extra'] = 'forbid'

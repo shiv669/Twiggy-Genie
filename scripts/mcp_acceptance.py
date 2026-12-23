@@ -46,6 +46,13 @@ async def main():
             require(client.protocol_version == ('2025-11-25' if mode == 'legacy' else mode), 'version')
             require(len(listing.tools) == 8, 'eight tools')
             require(all(tool.input_schema and tool.output_schema for tool in listing.tools), 'schemas')
+            cart_tool = next(tool for tool in listing.tools if tool.name == 'view_cart')
+            require((cart_tool.meta or {}).get('ui', {}).get('resourceUri') == 'ui://twiggy/cart.html',
+                    'cart app resource metadata')
+            app_resource = await client.read_resource('ui://twiggy/cart.html')
+            require(len(app_resource.contents) == 1 and
+                    app_resource.contents[0].mime_type == 'text/html;profile=mcp-app',
+                    'authenticated cart app resource')
             search = await call(client, 'search_restaurants', {'limit': 3})
             require(search['ok'] and search['data']['total_count'] > 3, 'search')
             require(search['data']['has_more'], 'paging')

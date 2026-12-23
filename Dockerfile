@@ -10,6 +10,7 @@ RUN python -m pip install --no-cache-dir --disable-pip-version-check -r requirem
     && useradd --system --uid 10001 --create-home twiggy
 
 COPY --chown=twiggy:twiggy src /app/src
+COPY --chown=twiggy:twiggy twiggy /app/twiggy
 COPY --chown=twiggy:twiggy scripts /app/scripts
 COPY --chown=twiggy:twiggy migrations /app/migrations
 COPY --chown=twiggy:twiggy twiggy_genie_v1 /app/twiggy_genie_v1

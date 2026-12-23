@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Twiggy Genie cart</title>
+  <style>
+    :root { color-scheme: light dark; font: 15px/1.45 system-ui, sans-serif; }
+    body { margin: 0; padding: 16px; color: var(--color-text-primary, #20251f); background: var(--color-background-primary, #faf8f3); }
+    h1 { margin: 0 0 4px; font-size: 1.2rem; }
+    p { margin: 5px 0; color: var(--color-text-secondary, #62685f); }
+    .line { display: flex; justify-content: space-between; align-items: center; gap: 18px; padding: 13px 0; border-bottom: 1px solid var(--color-border-primary, #deded7); }
+    .controls { display: flex; align-items: center; gap: 8px; }
+    button { min-width: 34px; min-height: 34px; border: 1px solid var(--color-border-primary, #b9beb5); border-radius: 8px; background: var(--color-background-secondary, #fff); color: inherit; cursor: pointer; }
+    button:focus-visible { outline: 3px solid #e86a33; outline-offset: 2px; }
+    button:disabled { opacity: .45; cursor: not-allowed; }
+    .remove { padding: 0 10px; }
+    .total { margin-top: 14px; color: inherit; font-size: 1.08rem; font-weight: 700; }
+  </style>
+</head>
+<body><main id="cart" aria-live="polite">Loading cart…</main><script>__APP_SCRIPT__</script></body>
+</html>
