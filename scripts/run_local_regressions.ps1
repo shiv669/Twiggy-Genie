@@ -1,4 +1,4 @@
-param([int]$ApiPort = 3001, [int]$DbPort = 55432, [switch]$GenieAcceptance, [switch]$GenieOnly, [switch]$GenieRestart, [switch]$GenieFault, [switch]$GenieReceiptFault, [switch]$WebAcceptance, [switch]$WebFaultAcceptance, [switch]$OfficialEval, [switch]$AdversarialEval, [switch]$GenieHoldout, [switch]$FeatureAcceptance, [switch]$Phase8BGeneralization, [ValidateSet('development', 'unseen_holdout')][string[]]$Phase8BPartitions = @('development', 'unseen_holdout'), [string[]]$GenieHoldoutScenario, [string]$GenieHoldoutOutput = 'results/phase7-genie-holdout.json', [string]$CasesFile, [string]$Partition = 'all', [int[]]$OfficialCases)
+param([int]$ApiPort = 3001, [int]$DbPort = 55432, [switch]$GenieAcceptance, [switch]$GenieOnly, [switch]$GenieRestart, [switch]$GenieFault, [switch]$GenieReceiptFault, [switch]$WebAcceptance, [switch]$WebFaultAcceptance, [switch]$OfficialEval, [switch]$AdversarialEval, [switch]$GenieHoldout, [switch]$FeatureAcceptance, [switch]$GroupAcceptance, [switch]$Phase8BGeneralization, [ValidateSet('development', 'unseen_holdout')][string[]]$Phase8BPartitions = @('development', 'unseen_holdout'), [string[]]$GenieHoldoutScenario, [string]$GenieHoldoutOutput = 'results/phase7-genie-holdout.json', [string]$CasesFile, [string]$Partition = 'all', [int[]]$OfficialCases)
 
 $ErrorActionPreference = 'Stop'
 $repo = Split-Path -Parent $PSScriptRoot
@@ -59,7 +59,7 @@ try {
         @('scripts/mcp_acceptance.py',"http://127.0.0.1:$ApiPort"),
         @('scripts/mcp_security.py',"http://127.0.0.1:$ApiPort")
     )
-    if ($GenieOnly -and -not ($GenieAcceptance -or $GenieFault -or $GenieReceiptFault -or $WebAcceptance -or $WebFaultAcceptance -or $OfficialEval -or $AdversarialEval -or $GenieHoldout -or $FeatureAcceptance -or $Phase8BGeneralization)) { throw '-GenieOnly requires an acceptance mode' }
+    if ($GenieOnly -and -not ($GenieAcceptance -or $GenieFault -or $GenieReceiptFault -or $WebAcceptance -or $WebFaultAcceptance -or $OfficialEval -or $AdversarialEval -or $GenieHoldout -or $FeatureAcceptance -or $GroupAcceptance -or $Phase8BGeneralization)) { throw '-GenieOnly requires an acceptance mode' }
     if ($GenieOnly) { $commands = @() }
     foreach ($arguments in $commands) {
         Write-Output ('RUN ' + ($arguments -join ' '))
@@ -70,6 +70,11 @@ try {
         Write-Output 'RUN scripts/phase8b_feature_acceptance.py'
         & $python scripts/phase8b_feature_acceptance.py
         if ($LASTEXITCODE -ne 0) { throw 'Phase 8B feature acceptance failed' }
+    }
+    if ($GroupAcceptance) {
+        Write-Output 'RUN scripts/group_api_acceptance.py'
+        & $python scripts/group_api_acceptance.py "http://127.0.0.1:$ApiPort"
+        if ($LASTEXITCODE -ne 0) { throw 'Group API acceptance failed' }
     }
     if ($Phase8BGeneralization) {
         foreach ($partitionName in $Phase8BPartitions) {

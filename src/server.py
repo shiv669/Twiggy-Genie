@@ -10,7 +10,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from fastapi.middleware.cors import CORSMiddleware
 import psycopg
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from api import parse_request, search
 from commerce import (CommerceError, authenticate, cancel_order, confirm_high_value,
@@ -20,6 +20,9 @@ from db import rows
 from mcp_server import BearerMCP, mcp
 from mcp.server.transport_security import TransportSecuritySettings
 from genie import router as genie_router
+from groups import (create_group, create_invitation, join_group, list_groups,
+                    list_members, leave_group, mutate_group_item, remove_member,
+                    revoke_invitation, view_group)
 
 
 hosts = [entry.strip() for entry in os.getenv('MCP_ALLOWED_HOSTS', '').split(',') if entry.strip()]
@@ -123,6 +126,29 @@ class PlaceInput(StrictModel):
 class HighValueInput(StrictModel):
     confirmation_id: str = Field(min_length=1, max_length=200)
     acknowledged_total_rupees: int = Field(ge=2001, le=100000)
+
+
+class GroupCreateInput(StrictModel):
+    budget_rupees: int | None = Field(default=None, ge=0, le=100000)
+
+
+class GroupJoinInput(StrictModel):
+    token: str = Field(min_length=32, max_length=128)
+
+
+class GroupItemInput(StrictModel):
+    action: str
+    dish_id: str | None = Field(default=None, min_length=1, max_length=30)
+    quantity: int | None = Field(default=None, ge=1, le=20)
+    old_dish_id: str | None = Field(default=None, min_length=1, max_length=30)
+    expected_revision: int | None = Field(default=None, ge=1)
+
+    @field_validator('action')
+    @classmethod
+    def validate_action(cls, value):
+        if value not in {'add', 'set', 'remove', 'replace', 'clear_mine'}:
+            raise ValueError('unsupported group item action')
+        return value
 
 
 def current_auth(authorization: Annotated[str | None, Header()] = None):
@@ -307,6 +333,56 @@ def track_route(order_id: str, auth: Auth):
 @app.post('/api/orders/{order_id}/cancel')
 def cancel_route(order_id: str, auth: Auth):
     return cancel_order(auth[0],order_id)
+
+
+@app.post('/api/groups')
+def group_create(data: GroupCreateInput, auth: Auth):
+    return create_group(auth[0], data.budget_rupees)
+
+
+@app.get('/api/groups')
+def group_list(auth: Auth):
+    return {'items': list_groups(auth[0])}
+
+
+@app.post('/api/groups/join')
+def group_join(data: GroupJoinInput, auth: Auth):
+    return join_group(auth[0], data.token)
+
+
+@app.post('/api/groups/{group_id}/invitations')
+def group_invite(group_id: str, auth: Auth):
+    return create_invitation(auth[0], group_id)
+
+
+@app.delete('/api/groups/{group_id}/invitations/{invitation_id}')
+def group_invite_revoke(group_id: str, invitation_id: str, auth: Auth):
+    return revoke_invitation(auth[0], group_id, invitation_id)
+
+
+@app.get('/api/groups/{group_id}')
+def group_view(group_id: str, auth: Auth):
+    return view_group(group_id, auth[0])
+
+
+@app.get('/api/groups/{group_id}/members')
+def group_members(group_id: str, auth: Auth):
+    return {'items': list_members(group_id, auth[0])}
+
+
+@app.post('/api/groups/{group_id}/items')
+def group_item(group_id: str, data: GroupItemInput, auth: Auth):
+    return mutate_group_item(group_id, auth[0], **data.model_dump())
+
+
+@app.delete('/api/groups/{group_id}/members/me')
+def group_leave(group_id: str, auth: Auth):
+    return leave_group(group_id, auth[0])
+
+
+@app.delete('/api/groups/{group_id}/members/{member_id}')
+def group_remove_member(group_id: str, member_id: str, auth: Auth):
+    return remove_member(auth[0], group_id, member_id)
 
 
 app.include_router(genie_router)
