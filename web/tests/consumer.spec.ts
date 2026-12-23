@@ -39,7 +39,9 @@ test("registration, constrained ordering, review, placement, reload and private 
   const oldReview = (await (await page.request.get(`/api/genie/conversations/${ownConversationId}/review`)).json()).pending_review;
   const oldSnapshot = oldReview.preview;
 
-  await page.getByRole("button", { name: /Add Masala Dosa/ }).click();
+  const selectedDish = await page.locator(".cart-item .dish-detail strong").first().innerText();
+  expect(selectedDish.toLowerCase()).toContain("dosa");
+  await page.locator(".cart-item").first().getByRole("button", { name: `Add ${selectedDish}` }).click();
   await expect(page.locator(".qty span").first()).toHaveText("2", { timeout: 20_000 });
   await expect(page.locator(".review-box")).toContainText("Cart changed");
   await page.screenshot({ path: path.join(evidence, "cart-updated-stale-review.png"), fullPage: true });
