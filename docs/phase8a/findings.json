@@ -11,7 +11,7 @@
     "dependencies": [],
     "next_action": "Keep scorer metadata outside inference and record trajectory-wide unsafe mutation measurements accurately.",
     "regression_test": "Runner payload excludes case ID, expected outcomes, and oracle results; scorer fixture cases for observed outcome types.",
-    "commit": "pending"
+    "commit": "e58407a"
   },
   {
     "id": "case5-feasibility",
@@ -25,7 +25,7 @@
     "dependencies": [],
     "next_action": "Preserve the mismatch; do not change the hard constraints or published expected value.",
     "regression_test": "Source-only exhaustive case 5 assertions with exact matching criteria and minimum total.",
-    "commit": "pending"
+    "commit": "e58407a"
   },
   {
     "id": "holdout-score",
@@ -39,7 +39,7 @@
     "dependencies": ["eval-flow-audit"],
     "next_action": "Run corrected scorer against a new live holdout after the substitution fix; keep 3/6 historical output unchanged.",
     "regression_test": "Safe alternative to blocked item and tracking with absent receipt classify correctly; real failed substitution remains failed.",
-    "commit": "pending"
+    "commit": "e58407a"
   },
   {
     "id": "restaurant-switch-substitution",

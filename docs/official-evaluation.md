@@ -60,6 +60,8 @@ The broad delegated “dessert” path now selects an actual eligible item; case
 
 One independently authored six-scenario Genie holdout was attempted with real inference. The runner printed 3/6 because two checks used a single-turn feasibility assumption that does not fit their requests: the agent produced a safe alternative to a blocked peanut request, and it correctly asked for an order reference when asked to track with no receipt. The trajectories show 5 correct outcomes and one actual failure: a paneer substitution under a temporary Rs 240 ceiling was rejected, leaving the old Rs 409 cart intact. The holdout was not used for another tuning run. Its raw output is ignored under `results/`.
 
+The historical 3/6 was preserved. A scorer-only correction now marks safe alternatives as valid when the request explicitly asks for one, and excludes tracking/non-shopping turns from the requirement to produce a cart. Re-scoring the saved trajectory yields **5/6**; the paneer substitution remains a failure on both the budget and changed-item checks. The saved artifact is local and ignored, so this result is reproducible only on the original machine unless that sanitized trajectory is separately preserved. `tests/test_holdout_scoring.py` captures these cases without provider calls.
+
 The direct MCP adversarial runner passed 15/15 scenarios over real local HTTP and disposable PostgreSQL. It covered profile diet and allergen enforcement, closure and city checks, malformed quantities, duplicate-name IDs, budget rejection preserving cart revision, cross-user confirmation, replay rejection, high-value boundaries, and a temporary unfamiliar injection description. It did not call inference.
 
 ## Final run after explicit-intent extraction correction
