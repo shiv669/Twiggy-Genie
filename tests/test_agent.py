@@ -351,6 +351,16 @@ def test_model_clarification_cannot_override_unambiguous_quantity_followup():
         assert tools.calls[-1][1]["quantity"] == 2
 
 
+def test_cloudflare_intent_schema_covers_every_validated_field():
+    from twiggy.agent import ConstraintUpdate, INTENT_SCHEMA
+
+    fields = set(ConstraintUpdate.model_fields)
+    assert set(INTENT_SCHEMA["properties"]) == fields
+    assert set(INTENT_SCHEMA["required"]) == fields
+    assert INTENT_SCHEMA["additionalProperties"] is False
+    assert INTENT_SCHEMA["properties"]["selection_policy"]["enum"] == ["choose_for_me", "ask_me", None]
+
+
 class SwitchTools:
     def __init__(self, item_count=1):
         self.calls = []

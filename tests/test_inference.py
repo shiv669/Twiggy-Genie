@@ -256,6 +256,26 @@ def test_cloudflare_completion_preserves_tools_and_schema_but_drops_nvidia_budge
     assert answer["usage"]["prompt_tokens"] == 17
 
 
+def test_cloudflare_completion_forwards_strict_intent_schema():
+    schema = {"type": "object", "properties": {"operation": {"type": "string"}},
+              "required": ["operation"], "additionalProperties": False}
+
+    def respond(request):
+        body = json.loads(request.content)
+        assert body["response_format"] == {"type": "json_schema", "json_schema": {
+            "name": "genie_intent", "strict": True, "schema": schema}}
+        return httpx.Response(200, json={"choices": [{"message": {"content": '{"operation":"explore"}'}}]})
+
+    client = InferenceClient("test-only", provider="cloudflare", account_id="acct-test")
+    client.client.close()
+    client.client = httpx.Client(base_url="https://example.invalid/client/v4/accounts/acct-test/ai/v1",
+        transport=httpx.MockTransport(respond))
+    answer = client.complete("@cf/openai/gpt-oss-120b", [{"role": "user", "content": "compare"}],
+        response_format={"type": "json_schema", "json_schema": {
+            "name": "genie_intent", "strict": True, "schema": schema}})
+    assert json.loads(answer["choices"][0]["message"]["content"])["operation"] == "explore"
+
+
 def test_configured_cloudflare_client_uses_server_only_credentials(monkeypatch):
     from twiggy import inference
 

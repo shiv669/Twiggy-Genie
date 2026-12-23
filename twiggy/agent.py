@@ -501,15 +501,17 @@ INTENT_SCHEMA = {
         "spice_preference": {"type": ["string", "null"], "enum": ["mild", "medium", "hot", None]},
         "spice_relation": {"type": ["string", "null"], "enum": ["less", "more", None]},
         "target_dish_preference": {"type": ["string", "null"]},
+        "selection_policy": {"type": ["string", "null"], "enum": ["choose_for_me", "ask_me", None]},
         "operation": {"type": "string", "enum": ["shop", "explore", "view_cart", "set_quantity", "replace", "remove", "clear", "track", "cancel", "clarify", "checkout", "other"]},
         "order_id": {"type": ["string", "null"]}, "clarification": {"type": ["string", "null"]},
         "requested_items": {"type": "array", "maxItems": 8, "items": {"type": "object",
           "properties": {"dish_preference": {"type": "string"}, "quantity": {"type": "integer", "minimum": 1, "maximum": 20}},
           "required": ["dish_preference", "quantity"], "additionalProperties": False}},
         "uncertain": {"type": "array", "items": {"type": "string"}}},
-    "required": ["diet", "allergens", "city", "cuisine", "budget", "quantity", "max_eta_minutes",
-                 "dish_preference", "restaurant_preference", "max_spice", "spice_preference", "operation", "order_id",
-                 "clarification", "requested_items", "uncertain"], "additionalProperties": False}
+    "required": ["diet", "allergens", "city", "cuisine", "budget", "quantity", "quantity_mode",
+                 "basket_size", "max_eta_minutes", "dish_preference", "restaurant_preference", "max_spice",
+                 "spice_preference", "spice_relation", "target_dish_preference", "selection_policy", "operation",
+                 "order_id", "clarification", "requested_items", "uncertain"], "additionalProperties": False}
 
 
 def messages_for(profile, state, user_text, observations=()):
@@ -642,7 +644,11 @@ def extract_intent(inference, model, trace, profile, ledger, text):
             "explicit_language_facts": {"diet": language.diet, "budget_rupees": language.budget_rupees,
                 "quantity": language.quantity, "quantity_mode": language.quantity_mode,
                 "max_eta_minutes": language.max_eta_minutes, "allergens": list(language.allergens)}}, ensure_ascii=False)}]
-    answer = model_json(inference, model, trace, prompt, response_format={"type": "json_object"})
+    output_format = {"type": "json_object"}
+    if getattr(inference, "provider", None) == "cloudflare":
+        output_format = {"type": "json_schema", "json_schema": {
+            "name": "genie_intent", "strict": True, "schema": INTENT_SCHEMA}}
+    answer = model_json(inference, model, trace, prompt, response_format=output_format)
     content = answer["choices"][0]["message"].get("content") or ""
     try:
         raw = json.loads(content)
@@ -759,9 +765,10 @@ def extract_intent(inference, model, trace, profile, ledger, text):
         facts = normalize_request(text)
         return merge_language_facts(intent, facts)
     except (json.JSONDecodeError, ValidationError, ValueError) as exc:
-        trace.failures.append({"type": "model_output", "category": "malformed_or_invalid_structured_intent"})
         fields = [".".join(str(part) for part in item.get("loc", ())) + ":" + item.get("type", "unknown")
                   for item in exc.errors()] if isinstance(exc, ValidationError) else []
+        trace.failures.append({"type": "model_output", "category": "malformed_or_invalid_structured_intent",
+                               "fields": fields[:8]})
         trace.event("intent_parse_failure", category=type(exc).__name__, fields=fields[:8])
         return None
 
