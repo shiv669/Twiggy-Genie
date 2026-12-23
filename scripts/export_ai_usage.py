@@ -25,7 +25,7 @@ REDACTIONS = (
     ("database_url", re.compile(r"(?i)\b(?:postgres(?:ql)?|mysql|redis)://[^\s\"'<>]+")),
     ("private_key", re.compile(r"-----BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY-----[\s\S]*?-----END (?:RSA |EC |OPENSSH )?PRIVATE KEY-----")),
     ("sensitive_assignment", re.compile(
-        r"(?i)(\b(?:NVIDIA_API|OPENAI_API_KEY|AWS_ACCESS_KEY_ID|AWS_SECRET_ACCESS_KEY|AWS_SESSION_TOKEN|PGPASSWORD|DB_PASSWORD|DATABASE_PASSWORD|CLIENT_SECRET)\s*=\s*[\"']?)(?!\[REDACTED\])([^\s\"'<>]{8,})")),
+        r"(?i)(\b(?:NVIDIA_API|GROQ_API|GEMINI_API|OPENROUTER_API|CLOUDFLARE_API_TOKEN|CLOUDFLARE_ACCOUNT_ID|OPENAI_API_KEY|AWS_ACCESS_KEY_ID|AWS_SECRET_ACCESS_KEY|AWS_SESSION_TOKEN|PGPASSWORD|DB_PASSWORD|DATABASE_PASSWORD|CLIENT_SECRET)\s*=\s*[\"']?)(?!\[REDACTED\])([^\s\"'<>]{8,})")),
     ("password_assignment", re.compile(
         r"(?i)(\b(?:password|passwd)\s*[:=]\s*[\"']?)(?!\[REDACTED\])([^\s\"'<>]{8,})")),
     ("confirmation_secret", re.compile(
@@ -44,7 +44,7 @@ GIT_SECRET_PATTERN = (
     r"(?i:Bearer\s+[A-Za-z0-9._~+/=-]{16,})|"
     r"(?i:\b(?:postgres(?:ql)?|mysql|redis)://[^:/[:space:]]+:[^@[:space:]]+@)|"
     r"-----BEGIN (RSA |EC |OPENSSH )?PRIVATE KEY-----|"
-    r"(?i:\b(?:NVIDIA_API|OPENAI_API_KEY|AWS_ACCESS_KEY_ID|AWS_SECRET_ACCESS_KEY|AWS_SESSION_TOKEN|PGPASSWORD|DB_PASSWORD|DATABASE_PASSWORD|CLIENT_SECRET)\s*=\s*[A-Za-z0-9/+._-]{8,})|"
+    r"(?i:\b(?:NVIDIA_API|GROQ_API|GEMINI_API|OPENROUTER_API|CLOUDFLARE_API_TOKEN|CLOUDFLARE_ACCOUNT_ID|OPENAI_API_KEY|AWS_ACCESS_KEY_ID|AWS_SECRET_ACCESS_KEY|AWS_SESSION_TOKEN|PGPASSWORD|DB_PASSWORD|DATABASE_PASSWORD|CLIENT_SECRET)\s*=\s*[A-Za-z0-9/+._-]{8,})|"
     r"(?i:\b(?:password|passwd)\s*[:=]\s*[A-Za-z0-9/+._-]{8,})|"
     r"\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\b|"
     r"(?i:\bAWS\s+account(?:\s+ID)?\s*[:#]?\s*\d{12}\b)"
