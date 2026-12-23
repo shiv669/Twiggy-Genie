@@ -56,23 +56,25 @@ _WORD_NUMBERS = {
 }
 
 _DEVANAGARI_NUMBERS = {
-    "शून्य": "zero", "एक": "one", "दो": "two", "तीन": "three",
-    "चार": "four", "पाँच": "five", "पांच": "five", "छह": "six",
-    "सात": "seven", "आठ": "eight", "नौ": "nine", "दस": "ten",
-    "ग्यारह": "eleven", "बारह": "twelve", "तेरह": "thirteen",
-    "चौदह": "fourteen", "पंद्रह": "fifteen", "सोलह": "sixteen",
-    "सत्रह": "seventeen", "अठारह": "eighteen", "उन्नीस": "nineteen",
-    "बीस": "twenty", "सौ": "hundred",
+    "\u0936\u0942\u0928\u094d\u092f": "zero", "\u090f\u0915": "one", "\u0926\u094b": "two", "\u0924\u0940\u0928": "three",
+    "\u091a\u093e\u0930": "four", "\u092a\u093e\u0901\u091a": "five", "\u092a\u093e\u0902\u091a": "five", "\u091b\u0939": "six",
+    "\u0938\u093e\u0924": "seven", "\u0906\u0920": "eight", "\u0928\u094c": "nine", "\u0926\u0938": "ten",
+    "\u0917\u094d\u092f\u093e\u0930\u0939": "eleven", "\u092c\u093e\u0930\u0939": "twelve", "\u0924\u0947\u0930\u0939": "thirteen",
+    "\u091a\u094c\u0926\u0939": "fourteen", "\u092a\u0902\u0926\u094d\u0930\u0939": "fifteen", "\u0938\u094b\u0932\u0939": "sixteen",
+    "\u0938\u0924\u094d\u0930\u0939": "seventeen", "\u0905\u0920\u093e\u0930\u0939": "eighteen", "\u0909\u0928\u094d\u0928\u0940\u0938": "nineteen",
+    "\u092c\u0940\u0938": "twenty", "\u0938\u094c": "hundred",
 }
 
 _DEVANAGARI_PHRASES = {
-    "शाकाहारी": "vegetarian", "तीखा": "spicy", "चाहिए": "want",
-    "कुछ": "something", "के अंदर": "under", "के नीचे": "under",
-    "तक": "up to", "मूंगफली": "peanut", "मूँगफली": "peanut",
-    "नहीं": "not", "कर दो": "set it", "मिनट": "minute", "में": "in",
+    "\u0936\u093e\u0915\u093e\u0939\u093e\u0930\u0940": "vegetarian", "\u0924\u0940\u0916\u093e": "spicy", "\u091a\u093e\u0939\u093f\u090f": "want",
+    "\u0915\u0941\u091b": "something", "\u0915\u0947 \u0905\u0902\u0926\u0930": "under", "\u0915\u0947 \u0928\u0940\u091a\u0947": "under",
+    "\u0924\u0915": "up to", "\u092e\u0942\u0902\u0917\u092b\u0932\u0940": "peanut", "\u092e\u0942\u0901\u0917\u092b\u0932\u0940": "peanut",
+    "\u0928\u0939\u0940\u0902": "not", "\u0915\u0930 \u0926\u094b": "set it", "\u092e\u093f\u0928\u091f": "minute", "\u092e\u0947\u0902": "in",
+    "\u091c\u0948\u0928": "jain", "\u0930\u0941\u092a\u092f\u0947": "rupees",
 }
 
-_DIGITS = str.maketrans("०१२३४५६७८९", "0123456789")
+_DIGITS = str.maketrans("\u0966\u0967\u0968\u0969\u096a\u096b\u096c\u096d\u096e\u096f", "0123456789")
+
 _ALLERGENS = {
     "peanut": ("peanut", "peanuts", "groundnut", "groundnuts"),
     "tree_nut": ("tree nut", "tree nuts", "cashew", "almond", "walnut"),
@@ -96,7 +98,7 @@ def normalize_user_text(message: str) -> str:
     for source, target in _DEVANAGARI_NUMBERS.items():
         text = re.sub(re.escape(source), target, text)
     text = "".join(
-        " " if unicodedata.category(char)[0] in {"P", "S"} and char != "₹" else char
+        " " if unicodedata.category(char)[0] in {"P", "S"} and char != "\u20b9" else char
         for char in text
     )
     for pattern, replacement in _PHRASES:
@@ -126,9 +128,9 @@ def _read_number(value: str) -> int | None:
 def _extract_budget(text: str) -> int | None:
     number = _number_pattern()
     patterns = (
-        rf"\b({number})\s+(?:under|up to|within)\b",
+        rf"\b({number})(?:\s+rupees?)?\s+(?:under|up to|within)\b",
         rf"\b(?:under|below|less than|up to|within|budget(?: of)?)\s+({number})\b(?!\s+(?:minutes?|mins?)\b)",
-        rf"₹\s*({number})\b",
+        rf"\u20b9\s*({number})\b",
         rf"\brs\s*\.?\s*({number})\b",
     )
     for pattern in patterns:

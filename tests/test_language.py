@@ -3,7 +3,7 @@ from twiggy.language import normalize_request, normalize_user_text
 
 def test_hinglish_and_devanagari_preserve_food_constraints():
     latin = normalize_request("Kuch spicy vegetarian chahiye, 300 ke andar, peanuts nahi")
-    devanagari = normalize_request("कुछ तीखा शाकाहारी चाहिए, तीन सौ के अंदर, मूंगफली नहीं")
+    devanagari = normalize_request("\u0915\u0941\u091b \u0924\u0940\u0916\u093e \u0936\u093e\u0915\u093e\u0939\u093e\u0930\u0940 \u091a\u093e\u0939\u093f\u090f, \u0924\u0940\u0928 \u0938\u094c \u0915\u0947 \u0905\u0902\u0926\u0930, \u092e\u0942\u0902\u0917\u092b\u0932\u0940 \u0928\u0939\u0940\u0902")
     assert latin.diet == devanagari.diet == "veg"
     assert latin.budget_rupees == devanagari.budget_rupees == 300
     assert latin.allergens == devanagari.allergens == ("peanut",)
@@ -28,7 +28,7 @@ def test_quantity_commands_keep_set_and_add_semantics_distinct():
             normalize_request("add two more").quantity_mode) == (2, "add")
     assert (normalize_request("add another").quantity,
             normalize_request("add another").quantity_mode) == (1, "add")
-    hindi = normalize_request("एक नहीं, दो कर दो")
+    hindi = normalize_request("\u090f\u0915 \u0928\u0939\u0940\u0902, \u0926\u094b \u0915\u0930 \u0926\u094b")
     assert (hindi.quantity, hindi.quantity_mode) == (2, "set")
     assert normalize_request("Do you have two paneer dishes?").quantity is None
 
@@ -47,3 +47,11 @@ def test_profile_and_current_request_fields_are_only_proposals():
     assert proposed.allergens == ("shellfish",)
     # This module extracts language only; profile conflict resolution remains
     # with the existing authenticated constraint ledger and commerce guards.
+
+
+def test_devanagari_digits_and_rupee_symbol_are_normalized():
+    value = normalize_request("\u0915\u0941\u091b veg \u0930\u0941\u092a\u092f\u0947 300 \u0924\u0915")
+    numeric = normalize_request("\u0915\u0941\u091b veg \u0969\u0966\u0966 \u0930\u0941\u092a\u092f\u0947 \u0924\u0915")
+    assert value.budget_rupees == numeric.budget_rupees == 300
+    rupee = normalize_request("vegetarian options under \u20b9 280")
+    assert rupee.budget_rupees == 280
