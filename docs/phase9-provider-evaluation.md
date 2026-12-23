@@ -34,6 +34,8 @@ Direct provider probes also established JSON extraction and streaming for Groq G
 
 The configured Groq 20B fallback is an availability fallback, not a quality fallback: its paired score was lower. It must not be interpreted as restoring task quality. A 429 fallback can consume quota on another model and may provide no sustained capacity. No provider is currently verified as eligible for Twiggy's public consumer inference, so this code change does not authorize deployment of provider credentials.
 
+Migration `007_inference_budget.sql` adds a UTC-day global reservation row. Production Genie reserves one request and an approximate prompt-plus-output token allowance before each outbound model POST, including retries and configured fallbacks. Defaults are 500 requests and 300,000 estimated tokens/day; environment settings are clamped. Failed attempts are not refunded. Estimates include serialized messages, function schemas and JSON response-format metadata, but do not substitute for provider-reported usage. Daily budget exhaustion fails the assistant turn with a clear state-preserving message; direct MCP operations remain available. The disposable PostgreSQL test sent 20 concurrent reservations against a five-request limit and observed exactly five accepts, a stored estimate of 500 tokens and no extra reservation. This is a local database invariant, not a provider-quota guarantee.
+
 ## Official references
 
 - [Groq rate limits](https://console.groq.com/docs/rate-limits)
