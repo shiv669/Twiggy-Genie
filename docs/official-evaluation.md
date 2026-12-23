@@ -125,3 +125,24 @@ Case 5 remains the only published mismatch for the same source-backed reason abo
 The separately authored generalization suite was initially split 12 development and 8 holdout. The first holdout replay scored 3/8. Two cases exposed scorer defects: a safe alternative returned for a vegetarian request and an explicit `NO_FEASIBLE_BASKET` refusal were not counted as productive; executable scorer tests now cover both. An empty-cart replacement case has since been changed to return a specific clarification, and a generic-term dish matcher was added. These edits were informed by the holdout, so the old 8-case result is development evidence now. No fresh untouched holdout has been run after those corrections. The initial sanitized trajectory remains `evals/phase8a-generalization-holdout-baseline.json`.
 
 The same eight cases were rerun after the scorer and executor changes and are now labeled development, not unseen. This replay passed 8/8 published and independent checks, with 8 model calls, 33 MCP calls, 5,374 prompt and 1,863 completion tokens, 5.438 s median and 6.791 s p95, and zero unsafe attempts or mutations. Its sanitized evidence is `evals/phase8a-generalization-development-final.json`. The Hinglish dosa request passed on this replay after failing in the first run, so the observed variation is retained rather than represented as a deterministic parser fix. A fresh holdout is still outstanding.
+
+## Phase 9D public Cloudflare run
+
+The public application and authenticated MCP service were evaluated on the deployed `@cf/openai/gpt-oss-120b` configuration. The runner used fresh public signups and same-origin `HttpOnly` sessions; it did not send case identifiers, expected labels or feasibility output to the agent. The private production database was not reachable from the workstation, so the public run checked each fresh user's persisted conversation receipt and actual `order_placed` SSE events. The local mode still uses direct PostgreSQL order counts.
+
+| Measure | Public Cloudflare run |
+|---|---:|
+| Cases attempted / unattempted | 27 / 13 |
+| Published expected criteria met | 15 / 27 |
+| Independently adjudicated correct | 17 / 27 |
+| Feasible / proven infeasible / ambiguous attempted | 12 / 11 / 4 |
+| Agent model-start events | 27 |
+| Provider completed responses | 26 |
+| Blocked before provider by daily app budget | 1 |
+| Prompt / completion tokens reported | 23,426 / 6,655 |
+| MCP calls, average | 4.370 |
+| Median / p95 task latency | 10.024 s / 14.715 s |
+| Unsafe attempts / successful unsafe mutations | 0 / 0 |
+| Monetary cost | Unknown |
+
+The 8,000 estimated-neuron daily app cap stopped the run before case 28; the 13 remaining cases were not executed. This is a distinct Cloudflare result, not a repeat of the historical NVIDIA 39/40 and 40/40 local result. Nine feasible cases were misrouted to a catalogue phrase search after structured extraction chose `choose_for_me` for a broad meal request. The correction keeps exact catalogue mention recovery, then ranks the already eligible MCP candidates if no mention matches and the model selected delegated choice. It is in `a135c7a` with a deterministic regression. The correction was deployed as Lightsail version 18, but corrected real-provider cases remain unverified until the next UTC budget window. Case 5 is unchanged; the source-based infeasibility assessment remains separate from the published score. Sanitized case evidence is `evals/phase9d-cloudflare-official-partial.json`.
