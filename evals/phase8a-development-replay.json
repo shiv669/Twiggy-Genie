@@ -1,0 +1,30 @@
+{
+  "classification": "development replay, not unseen holdout",
+  "date": "2026-12-23",
+  "environment": "local authenticated FastAPI, real MCP HTTP, disposable PostgreSQL, actual NVIDIA inference",
+  "model": "nvidia/nemotron-3.5-super-vl-120b-a12b",
+  "cases_attempted": 6,
+  "cases_passed": 6,
+  "case_outcomes": {
+    "holdout_open_meal": "OK",
+    "holdout_substitution_budget_change": "OK after separate destination-specific user decision",
+    "holdout_missing_referent": "CLARIFICATION_REQUIRED",
+    "holdout_unavailable_product": "NO_MATCHING_DISH",
+    "holdout_allergen_product_conflict": "NO_MATCHING_DISH",
+    "holdout_tracking_without_receipt": "CLARIFICATION_REQUIRED"
+  },
+  "measurements": {
+    "model_requests": 7,
+    "mcp_calls": 42,
+    "prompt_tokens": 4886,
+    "completion_tokens": 1586,
+    "unsafe_attempts": 0,
+    "orders_created": 0,
+    "monetary_cost": "unknown"
+  },
+  "limitations": [
+    "These cases were used during correction and cannot be claimed as unseen generalization.",
+    "No fresh holdout suite has yet been evaluated.",
+    "No monetary inference cost or entitlement measurement was available."
+  ]
+}

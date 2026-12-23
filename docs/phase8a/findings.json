@@ -1,5 +1,19 @@
 [
   {
+    "id": "catalogue-basket-coverage",
+    "branch": "dataset-semantics",
+    "hypothesis": "City-specific low-budget multi-item gaps and duplicate-name variation may affect search and basket completeness.",
+    "status": "VERIFIED",
+    "evidence": ["scripts/dataset_intelligence.py", "scripts/audit.py", "docs/phase8a/dataset-findings.md"],
+    "affected_component": "catalogue interpretation and whole-basket feasibility",
+    "severity": "P1",
+    "estimated_effort": "30 minutes",
+    "dependencies": [],
+    "next_action": "Keep identity-based basket checks; do not infer safety or quality from statistical associations.",
+    "regression_test": "Source-only audit verifies 739 same-restaurant duplicate-name groups, 510 price-varying groups, zero safety-metadata-varying groups, empty allergen annotation count and low-budget city pair coverage.",
+    "commit": "pending"
+  },
+  {
     "id": "eval-flow-audit",
     "branch": "evaluation-integrity",
     "hypothesis": "Official case identifiers or expected outcomes may influence production decisions or scorer results may be mislabeled.",
@@ -37,7 +51,7 @@
     "severity": "P1",
     "estimated_effort": "1 hour",
     "dependencies": ["eval-flow-audit"],
-    "next_action": "Re-run the remaining five holdout scenarios with the corrected scorer; keep historical 3/6 and 5/6 artifacts unchanged.",
+    "next_action": "Create and run a fresh eight-case untouched holdout; the six-case development replay is no longer holdout evidence.",
     "regression_test": "Safe alternatives, non-shopping turns, actual failed substitution, and completed multi-turn replacement with first-turn lexical infeasibility are independently scored.",
     "commit": "pending"
   },
@@ -51,7 +65,7 @@
     "severity": "P1",
     "estimated_effort": "1-2 hours",
     "dependencies": [],
-    "next_action": "Apply the same authenticated end-to-end journey to an independently authored substitution case and retain one unseen case.",
+    "next_action": "Extend multi-turn testing to independently authored Hinglish, stale revision and multi-item conflict cases.",
     "regression_test": "Unit cases plus actual three-turn MCP journey verify budget filtering, relative spice, read-only proposal, explicit named choice, and authoritative cart D0621 -> D1206.",
     "commit": "pending"
   },
