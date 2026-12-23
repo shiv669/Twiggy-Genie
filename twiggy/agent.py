@@ -271,7 +271,22 @@ def explicit_purchase_action(text):
     return bool(re.search(
         r"^\s*(?:please\s+)?(?:place\s+(?:a\s+|an\s+)?order|order|buy|purchase|add)\b|"
         r"\b(?:i\s+want|i'd\s+like|i\s+would\s+like|can\s+you|could\s+you)\s+(?:to\s+)?(?:order|buy|purchase|add)\b|"
-        r"\bget\s+me\b|\bput\b.{0,40}\bin\s+(?:my\s+)?cart\b", clean))
+        r"\bput\b.{0,40}\bin\s+(?:my\s+)?cart\b", clean))
+
+
+def normalized_spice_relation(value):
+    if not isinstance(value, str):
+        return value
+    phrase = " ".join(re.findall(r"[a-z0-9]+", normalize_request(value).text.casefold()))
+    less = {"lower", "lower spice", "less", "less spicy", "milder", "mild", "less hot",
+            "not so spicy", "not as spicy", "kam spicy", "kam teekha", "less teekha"}
+    more = {"higher", "higher spice", "more", "more spicy", "spicier", "hotter", "more hot",
+            "zyada spicy", "zyada teekha", "more teekha"}
+    if phrase in less:
+        return "less"
+    if phrase in more:
+        return "more"
+    return value
 
 
 def specific_selection_request(intent, text):
@@ -705,10 +720,7 @@ def extract_intent(inference, model, trace, profile, ledger, text):
             raw["quantity_mode"] = "set"
         if raw.get("quantity_mode") in ("additional", "increment"):
             raw["quantity_mode"] = "add"
-        if raw.get("spice_relation") in ("lower", "milder"):
-            raw["spice_relation"] = "less"
-        if raw.get("spice_relation") in ("higher", "hotter"):
-            raw["spice_relation"] = "more"
+        raw["spice_relation"] = normalized_spice_relation(raw.get("spice_relation"))
         if raw.get("spice_relation") in ("hot", "spicy", "mild", "medium"):
             if not raw.get("spice_preference"):
                 raw["spice_preference"] = "hot" if raw["spice_relation"] == "spicy" else raw["spice_relation"]

@@ -191,6 +191,37 @@ def test_explicit_purchase_language_can_recover_other_intent_without_changing_re
                                       "Something nice") is False
     assert specific_selection_request(ConstraintUpdate(operation="other", budget=350, diet="veg"),
                                       "A vegetarian dinner under 350") is True
+    assert explicit_purchase_action("Get me something good.") is False
+
+
+def test_vague_get_me_request_clarifies_without_cart_mutation():
+    import asyncio
+    from twiggy.agent import deterministic_execute
+
+    profile = {"diet": "veg", "allergens": ["peanut"], "city": "Bengaluru", "budget": 500}
+    ledger = new_ledger(profile)
+    trace = Trace("structured", "vague-selection")
+    client = ChoiceClient()
+    result = asyncio.run(deterministic_execute(
+        MCPTools(client, trace, ledger), ledger,
+        ConstraintUpdate(operation="other", selection_policy="choose_for_me"),
+        "structured", trace, "Get me something good."))
+    assert result["code"] == "CLARIFICATION_REQUIRED"
+    assert client.calls == []
+    assert ledger.cart_revision is None
+
+
+def test_spice_relation_normalizes_supported_language_without_guessing_unknown_values():
+    import pytest
+    from twiggy.agent import normalized_spice_relation
+
+    for phrase in ("less spicy", "milder", "lower spice", "kam spicy"):
+        assert normalized_spice_relation(phrase) == "less"
+    for phrase in ("spicier", "more spicy", "higher spice", "zyada teekha"):
+        assert normalized_spice_relation(phrase) == "more"
+    assert normalized_spice_relation("somewhat different") == "somewhat different"
+    with pytest.raises(Exception):
+        ConstraintUpdate(spice_relation=normalized_spice_relation("somewhat different"))
 
 
 class FakeClient:
