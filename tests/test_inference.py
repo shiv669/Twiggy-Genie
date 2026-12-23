@@ -74,6 +74,36 @@ def test_timeout_is_bounded(monkeypatch):
     assert error.value.category == "transport" and len(hits) == 2
 
 
+def test_retry_after_long_wait_is_not_shortened_or_blocked(monkeypatch):
+    hits = []
+    waits = []
+    monkeypatch.setattr("twiggy.inference.time.sleep", waits.append)
+
+    def rate_limit(request):
+        hits.append(request)
+        return httpx.Response(429, headers={"Retry-After": "60"})
+
+    with pytest.raises(InferenceFailure) as error:
+        stubbed(rate_limit).models()
+    assert error.value.status == 429
+    assert len(hits) == 1 and waits == []
+
+
+def test_retry_after_short_wait_is_observed(monkeypatch):
+    hits = []
+    waits = []
+    monkeypatch.setattr("twiggy.inference.time.sleep", waits.append)
+
+    def rate_limit(request):
+        hits.append(request)
+        if len(hits) == 1:
+            return httpx.Response(429, headers={"Retry-After": "1"})
+        return httpx.Response(200, json={"data": []})
+
+    assert stubbed(rate_limit).models() == []
+    assert waits == [1.0] and len(hits) == 2
+
+
 def test_openai_compatible_provider_drops_nvidia_only_reasoning_option():
     def respond(request):
         body = json.loads(request.content)

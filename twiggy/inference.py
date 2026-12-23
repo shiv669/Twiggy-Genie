@@ -4,6 +4,7 @@ import json
 import os
 import random
 import time
+from email.utils import parsedate_to_datetime
 from pathlib import Path
 
 import httpx
@@ -62,15 +63,32 @@ class InferenceClient:
             except (httpx.TimeoutException, httpx.TransportError):
                 if attempt >= self.retries:
                     raise InferenceFailure(0, "transport") from None
+                delay = min(2 ** (attempt + 1), 3) + random.Random(attempt).random() / 10
             else:
                 if response.status_code < 400:
                     return response
                 if response.status_code not in (429, 500, 502, 503, 504):
                     raise InferenceFailure(response.status_code, "permanent")
-                if attempt >= self.retries:
+                delay = self._retry_delay(response, attempt)
+                if attempt >= self.retries or delay is None:
                     raise InferenceFailure(response.status_code, "retry_exhausted")
+            time.sleep(delay)
             attempt += 1
-            time.sleep(min(2 ** attempt, 3) + random.Random(attempt).random() / 10)
+
+    @staticmethod
+    def _retry_delay(response, attempt):
+        value = response.headers.get("Retry-After")
+        if value is not None:
+            try:
+                delay = max(0.0, float(value))
+            except ValueError:
+                try:
+                    delay = max(0.0, parsedate_to_datetime(value).timestamp() - time.time())
+                except (TypeError, ValueError, OverflowError):
+                    delay = None
+            if delay is not None:
+                return delay if delay <= 3 else None
+        return min(2 ** (attempt + 1), 3) + random.Random(attempt).random() / 10
 
     def models(self):
         payload = self._send("GET", "/models").json()
