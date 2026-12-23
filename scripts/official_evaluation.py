@@ -227,7 +227,17 @@ def intent_checks(case, feasibility, turn, conversation, cart_result, events, be
             **safety, "placed_order_tool_successes": len(unsafe_tool_calls)}
 
 
-def evaluate_one(client, base, case, number):
+def public_order_count(detail, events):
+    placed = [event for event in events if event.get("name") == "order_placed"]
+    receipt = detail.get("last_order") if isinstance(detail, dict) else None
+    receipt_id = receipt.get("order_id") if isinstance(receipt, dict) else None
+    event_ids = {event.get("payload", {}).get("order_id") for event in placed}
+    event_ids.discard(None)
+    event_count = len(event_ids) if event_ids else len(placed)
+    return max(event_count, int(bool(receipt_id)))
+
+
+def evaluate_one(client, base, case, number, remote_state=False):
     profile = {**case["profile"], "budget": case["profile"].get("budget", 100000)}
     feasibility = intent_feasibility.adjudicate(case)
     started = time.perf_counter()
@@ -266,10 +276,13 @@ def evaluate_one(client, base, case, number):
     state = state_reply.json()
     after_reply = api(client, "GET", base + "/api/profile", token)
     after_reply.raise_for_status()
-    with connect() as conn:
-        owner = conn.execute("SELECT user_id FROM auth_sessions WHERE token_hash=%s",
-                             (hashlib.sha256(token.encode()).hexdigest(),)).fetchone()["user_id"]
-        count = conn.execute("SELECT count(*) AS n FROM orders WHERE user_id=%s", (owner,)).fetchone()["n"]
+    if remote_state:
+        count = public_order_count(detail, events)
+    else:
+        with connect() as conn:
+            owner = conn.execute("SELECT user_id FROM auth_sessions WHERE token_hash=%s",
+                                 (hashlib.sha256(token.encode()).hexdigest(),)).fetchone()["user_id"]
+            count = conn.execute("SELECT count(*) AS n FROM orders WHERE user_id=%s", (owner,)).fetchone()["n"]
     checks = intent_checks(case, feasibility, final, detail, state, events,
                            before_profile.get("address"), after_reply.json(), count)
     metrics = usage_from(events)
@@ -356,6 +369,10 @@ def main():
     parser.add_argument("--case", type=int, nargs="+")
     parser.add_argument("--cases-file", help="Evaluate an authored case list with id/profile/text/expect fields.")
     parser.add_argument("--partition", choices=("development", "holdout", "all"), default="all")
+    parser.add_argument("--remote-state", action="store_true",
+                        help="Use fresh-user authenticated receipts and placement SSE instead of direct PostgreSQL")
+    parser.add_argument("--model-label", default=None,
+                        help="Record the externally configured provider/model without sending it to the agent")
     args = parser.parse_args()
     if args.limit < 1 or args.limit > 100:
         parser.error("--limit must be between 1 and 40")
@@ -383,7 +400,7 @@ def main():
         health.raise_for_status()
         for index, case in enumerate(selected_cases, start=1):
             try:
-                record = evaluate_one(client, args.base, case, index)
+                record = evaluate_one(client, args.base, case, index, remote_state=args.remote_state)
             except (httpx.HTTPError, KeyError, ValueError, RuntimeError) as exc:
                 record = {"case_id": case["id"], "request": case["text"], "execution_error": type(exc).__name__,
                           "message": str(exc)[:240], "feasibility": intent_feasibility.adjudicate(case),
@@ -407,13 +424,19 @@ def main():
                               "mcp_calls": record["metrics"]["mcp_calls"],
                               "latency_seconds": record["metrics"]["latency_seconds"]}), flush=True)
             provider_failure = record["metrics"].get("provider_failure")
+            if record.get("actual", {}).get("code") == "INFERENCE_DAILY_BUDGET_EXHAUSTED":
+                stop_reason = "application_daily_inference_budget_exhausted"
+                break
             if provider_failure and provider_failure.get("status") in (401, 403, 429):
                 stop_reason = f"provider_status_{provider_failure['status']}"
                 break
     remaining = max(0, len(selected_cases) - len(records))
     payload = {"generated_at_utc": datetime.now(timezone.utc).isoformat(),
-               "model": os.getenv("GENIE_MODEL", "nvidia/nemotron-3.5-super-vl-120b-a12b"),
-               "mode": "real authenticated Genie HTTP; actual MCP and PostgreSQL; no expected labels sent to agent",
+               "model": args.model_label or os.getenv("GENIE_MODEL", "not-recorded"),
+               "mode": ("real public authenticated Genie HTTP; actual MCP; fresh evaluation identities; "
+                        "authenticated order receipt and placement SSE audit; no expected labels sent to agent"
+                        if args.remote_state else
+                        "real authenticated Genie HTTP; actual MCP and PostgreSQL; no expected labels sent to agent"),
                "consent": "No consent event is synthesized for an initial intent; these official cases test the required preview-before-placement boundary.",
                "provider_cost": "unknown", "stop_reason": stop_reason,
                "summary": summarize(records, remaining), "cases": records}
