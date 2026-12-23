@@ -1,4 +1,4 @@
-param([int]$ApiPort = 3001, [int]$DbPort = 55432, [switch]$GenieAcceptance, [switch]$GenieOnly, [switch]$GenieRestart, [switch]$GenieFault, [switch]$GenieReceiptFault, [switch]$WebAcceptance, [switch]$WebFaultAcceptance, [switch]$OfficialEval, [switch]$AdversarialEval, [switch]$GenieHoldout, [string[]]$GenieHoldoutScenario, [string]$GenieHoldoutOutput = 'results/phase7-genie-holdout.json', [string]$CasesFile, [string]$Partition = 'all', [int[]]$OfficialCases)
+param([int]$ApiPort = 3001, [int]$DbPort = 55432, [switch]$GenieAcceptance, [switch]$GenieOnly, [switch]$GenieRestart, [switch]$GenieFault, [switch]$GenieReceiptFault, [switch]$WebAcceptance, [switch]$WebFaultAcceptance, [switch]$OfficialEval, [switch]$AdversarialEval, [switch]$GenieHoldout, [switch]$FeatureAcceptance, [string[]]$GenieHoldoutScenario, [string]$GenieHoldoutOutput = 'results/phase7-genie-holdout.json', [string]$CasesFile, [string]$Partition = 'all', [int[]]$OfficialCases)
 
 $ErrorActionPreference = 'Stop'
 $repo = Split-Path -Parent $PSScriptRoot
@@ -59,12 +59,17 @@ try {
         @('scripts/mcp_acceptance.py',"http://127.0.0.1:$ApiPort"),
         @('scripts/mcp_security.py',"http://127.0.0.1:$ApiPort")
     )
-    if ($GenieOnly -and -not ($GenieAcceptance -or $GenieFault -or $GenieReceiptFault -or $WebAcceptance -or $WebFaultAcceptance -or $OfficialEval -or $AdversarialEval -or $GenieHoldout)) { throw '-GenieOnly requires an acceptance mode' }
+    if ($GenieOnly -and -not ($GenieAcceptance -or $GenieFault -or $GenieReceiptFault -or $WebAcceptance -or $WebFaultAcceptance -or $OfficialEval -or $AdversarialEval -or $GenieHoldout -or $FeatureAcceptance)) { throw '-GenieOnly requires an acceptance mode' }
     if ($GenieOnly) { $commands = @() }
     foreach ($arguments in $commands) {
         Write-Output ('RUN ' + ($arguments -join ' '))
         & $python @arguments
         if ($LASTEXITCODE -ne 0) { throw ('Regression command failed: ' + ($arguments -join ' ')) }
+    }
+    if ($FeatureAcceptance) {
+        Write-Output 'RUN scripts/phase8b_feature_acceptance.py'
+        & $python scripts/phase8b_feature_acceptance.py
+        if ($LASTEXITCODE -ne 0) { throw 'Phase 8B feature acceptance failed' }
     }
     if ($GenieAcceptance) {
         Write-Output 'RUN scripts/genie_acceptance.py'

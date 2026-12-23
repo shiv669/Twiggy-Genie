@@ -70,7 +70,7 @@ def preference_memory(conn, user_id, *, enabled=True, since=None):
 
     dish_rows = _rows(
         conn,
-        """SELECT i.dish_id, coalesce(i.dish_name, d.name) AS name,
+        """SELECT i.dish_id, d.name AS name,
                   count(DISTINCT o.id) AS order_count,
                   sum(i.quantity) AS quantity
              FROM orders o
@@ -78,7 +78,7 @@ def preference_memory(conn, user_id, *, enabled=True, since=None):
              JOIN dishes d ON d.id = i.dish_id
             WHERE o.user_id = %s AND o.status <> 'cancelled'
               AND (%s::timestamptz IS NULL OR o.created_at >= %s)
-            GROUP BY i.dish_id, coalesce(i.dish_name, d.name)
+            GROUP BY i.dish_id, d.name
             ORDER BY count(DISTINCT o.id) DESC, sum(i.quantity) DESC, i.dish_id
             LIMIT 5""",
         (user_id, since, since),
@@ -108,7 +108,7 @@ def preference_memory(conn, user_id, *, enabled=True, since=None):
              FROM orders o JOIN order_items i ON i.order_id = o.id
              JOIN dishes d ON d.id = i.dish_id
             WHERE o.user_id = %s AND o.status <> 'cancelled'
-              AND (%s IS NULL OR o.created_at >= %s)
+              AND (%s::timestamptz IS NULL OR o.created_at >= %s)
             GROUP BY d.spice_level""",
         (user_id, since, since, user_id, since, since, user_id, since, since),
     )
