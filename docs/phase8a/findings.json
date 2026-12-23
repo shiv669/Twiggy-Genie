@@ -9,8 +9,8 @@
     "severity": "P1",
     "estimated_effort": "1-2 hours",
     "dependencies": [],
-    "next_action": "Keep scorer metadata outside inference and record trajectory-wide unsafe mutation measurements accurately.",
-    "regression_test": "Runner payload excludes case ID, expected outcomes, and oracle results; scorer fixture cases for observed outcome types.",
+    "next_action": "Retain metadata separation; use trajectory-wide safety counts in future runs.",
+    "regression_test": "Runner payload excludes case ID, expected outcomes, and oracle results; score safe alternatives and non-shopping turns; count rejected guards and unsafe cart snapshots.",
     "commit": "e58407a"
   },
   {
