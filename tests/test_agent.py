@@ -4,7 +4,7 @@ from types import SimpleNamespace
 
 from twiggy.agent import (ConstraintLedger, ConstraintUpdate, Fact, MCPTools, Trace,
                            compact_observation, compact_tool_result, deterministic_execute,
-                           dish_name_matches, explore_baskets, extract_intent, new_ledger, run_adaptive,
+                           catalogue_mentions, dish_name_matches, explore_baskets, extract_intent, new_ledger, run_adaptive,
                            explicitly_read_only)
 
 
@@ -62,6 +62,63 @@ def test_dish_reference_ignores_generic_product_nouns_but_keeps_identity_terms()
     assert dish_name_matches("paneer dish", "Paneer Tikka Masala")
     assert not dish_name_matches("prawn curry", "Paneer Tikka Masala")
     assert dish_name_matches("idli sambar", "Idli Sambar (Combo)")
+
+
+def test_catalogue_mention_guard_keeps_named_dish_over_unrelated_candidate():
+    choices = [
+        {"dish": {"name": "Masala Dosa"}},
+        {"dish": {"name": "Plain Dosa"}},
+        {"dish": {"name": "Medu Vada"}},
+    ]
+    result = catalogue_mentions(
+        "Find a vegetarian dosa, no peanuts, under 600 rupees, and add one to my cart.", choices
+    )
+    assert {item["dish"]["name"] for item in result} == {"Masala Dosa", "Plain Dosa"}
+
+
+def test_structured_execution_resolves_omitted_dish_from_bounded_catalogue_pages():
+    import asyncio
+
+    dosa = item("D-DOSA", "R-DOSA", 120, 20, 4.5)
+    dosa["dish"]["name"] = "Masala Dosa"
+    vada = item("D-VADA", "R-VADA", 110, 18, 4.7)
+    vada["dish"]["name"] = "Medu Vada"
+
+    class Pages:
+        def __init__(self):
+            self.calls = []
+            self.added = None
+
+        async def call_tool(self, name, args):
+            self.calls.append((name, dict(args)))
+            if name == "search_restaurants":
+                offset = args["offset"]
+                rows = [vada] if offset == 0 else [dosa]
+                data = {"items": rows, "total_count": 2, "offset": offset,
+                        "has_more": offset == 0, "rejection_reason": None}
+            elif name == "view_cart":
+                data = {"items": [], "revision": 0, "grand_total_rupees": 0}
+            elif name == "add_to_cart":
+                self.added = args["dish_id"]
+                data = {"items": [{"dish_id": args["dish_id"]}], "revision": 1,
+                        "grand_total_rupees": 120}
+            else:
+                raise AssertionError(name)
+            return SimpleNamespace(is_error=False, structured_content={"ok": True, "code": "OK", "data": data})
+
+    async def check():
+        ledger = new_ledger({"diet": "veg", "allergens": ["peanut"], "city": "Bengaluru", "budget": 600})
+        trace = Trace("structured", "catalogue mention")
+        client = Pages()
+        result = await deterministic_execute(MCPTools(client, trace, ledger), ledger,
+            ConstraintUpdate(operation="shop", selection_policy="choose_for_me"), "structured", trace,
+            "Find a vegetarian dosa, no peanuts, under 600 rupees, and add one to my cart.")
+        return client, result
+
+    client, result = asyncio.run(check())
+    assert result["ok"]
+    assert client.added == "D-DOSA"
+    assert [call[1]["offset"] for call in client.calls if call[0] == "search_restaurants"] == [0, 100]
 
 
 def test_search_cap_is_not_reported_as_impossible():

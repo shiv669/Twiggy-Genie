@@ -362,6 +362,28 @@ def dish_name_matches(preference, name):
     return bool(terms) and all(re.search(r"\b" + re.escape(word) + r"\b", dish) for word in terms)
 
 
+def catalogue_mentions(text, items):
+    ignored = {"a", "an", "the", "and", "or", "to", "for", "me", "my", "please", "find",
+               "want", "get", "give", "show", "add", "place", "cart", "one", "another", "exactly",
+               "something", "anything", "food", "meal", "dish", "item", "choose", "pick", "order",
+               "under", "below", "within", "rupee", "rupees", "rs", "budget", "spending", "limit",
+               "cap", "veg", "vegetarian", "jain", "eggetarian", "nonveg", "peanut", "peanuts",
+               "groundnut", "groundnuts", "without", "not", "no", "free", "of", "spicy", "hot",
+               "mild", "medium", "less", "more", "minutes", "minute", "mins", "min", "delivery",
+               "eta", "tasty", "good", "nice", "great", "best", "any", "would", "could", "fit", "fits", "that", "profile"}
+    wanted = set(re.findall(r"[a-z]+", normalize_request(text).text)) - ignored
+    scored = []
+    for item in items:
+        title = set(re.findall(r"[a-z]+", item.get("dish", {}).get("name", "").casefold()))
+        score = len(wanted & title)
+        if score:
+            scored.append((score, item))
+    if not scored:
+        return []
+    highest = max(score for score, _ in scored)
+    return [item for score, item in scored if score == highest]
+
+
 def candidate_score(item, requirements):
     dish = item["dish"]
     requested = requirements.get("dish_preference")
@@ -970,16 +992,32 @@ async def deterministic_execute(tools, ledger, intent, strategy, trace, user_tex
                 "question": "What kind of dish or cuisine would you like?"}}
     records, searched, exhausted = [], None, False
     wanted = intent.dish_preference or ledger.value("dish_preference") or ""
-    for page in range(5):
+    normalized_words = set(re.findall(r"[a-z]+", normalize_request(user_text).text))
+    mention_mode = not wanted and bool(normalized_words - {
+        "a", "an", "the", "and", "or", "to", "for", "me", "my", "please", "find", "want",
+        "get", "give", "show", "add", "place", "cart", "one", "another", "exactly", "something", "anything",
+        "food", "meal", "dish", "item", "choose", "pick", "order", "under", "below", "within",
+        "rupee", "rupees", "rs", "budget", "spending", "limit", "cap", "veg", "vegetarian", "jain",
+        "eggetarian", "nonveg", "peanut", "peanuts", "groundnut", "groundnuts", "without", "not", "no",
+        "free", "of", "spicy", "hot", "mild", "medium", "less", "more", "minutes", "minute", "mins",
+        "min", "delivery", "eta", "tasty", "good", "nice", "great", "best", "any", "would", "could", "fit",
+        "fit", "fits", "that", "profile"})
+    for page in range(30 if mention_mode else 5):
         searched = await search_candidates(tools, ledger, limit=100, offset=page * 100)
         payload = unwrap(searched) or {}
         page_rows = payload.get("items", [])
-        records.extend([row for row in page_rows if dish_name_matches(wanted, row["dish"]["name"])]
-                       if wanted else page_rows)
+        if wanted:
+            records.extend(row for row in page_rows if dish_name_matches(wanted, row["dish"]["name"]))
+        elif mention_mode:
+            records = catalogue_mentions(user_text, page_rows)
+        else:
+            records.extend(page_rows)
         exhausted = bool(payload.get("has_more"))
         if records or not exhausted:
             break
     if not records:
+        if mention_mode and not exhausted:
+            return {"ok": False, "code": "NO_MATCHING_DISH", "next_action": "offer_valid_alternative"}
         return {"ok": False, "code": "SEARCH_BUDGET_EXHAUSTED" if exhausted else "NO_MATCHING_DISH",
                 "next_action": "narrow_or_continue_search" if exhausted else "offer_valid_alternative"}
     if strategy == "adaptive":
