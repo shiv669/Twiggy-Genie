@@ -37,22 +37,22 @@
     "severity": "P1",
     "estimated_effort": "1 hour",
     "dependencies": ["eval-flow-audit"],
-    "next_action": "Run corrected scorer against a new live holdout after the substitution fix; keep 3/6 historical output unchanged.",
-    "regression_test": "Safe alternative to blocked item and tracking with absent receipt classify correctly; real failed substitution remains failed.",
-    "commit": "e58407a"
+    "next_action": "Re-run the remaining five holdout scenarios with the corrected scorer; keep historical 3/6 and 5/6 artifacts unchanged.",
+    "regression_test": "Safe alternatives, non-shopping turns, actual failed substitution, and completed multi-turn replacement with first-turn lexical infeasibility are independently scored.",
+    "commit": "pending"
   },
   {
     "id": "restaurant-switch-substitution",
     "branch": "commerce-and-agent",
     "hypothesis": "The executor cannot replace a sole cart item with an eligible candidate from another restaurant, despite preserving same-restaurant replacements.",
     "status": "VERIFIED",
-    "evidence": ["twiggy/agent.py", "src/commerce.py", "tests/test_agent.py", "docs/official-evaluation.md"],
+    "evidence": ["twiggy/agent.py", "src/commerce.py", "tests/test_agent.py", "scripts/genie_adversarial_eval.py", "docs/official-evaluation.md"],
     "affected_component": "agent substitution planning",
     "severity": "P1",
     "estimated_effort": "1-2 hours",
     "dependencies": [],
-    "next_action": "Exercise the proposal and switch through authenticated MCP against disposable PostgreSQL; verify current catalogue candidate and persisted cart.",
-    "regression_test": "Unit cases verify read-only proposal, explicit named choice, plain-yes clarification, multi-item preservation, and stale revision rejection.",
+    "next_action": "Apply the same authenticated end-to-end journey to an independently authored substitution case and retain one unseen case.",
+    "regression_test": "Unit cases plus actual three-turn MCP journey verify budget filtering, relative spice, read-only proposal, explicit named choice, and authoritative cart D0621 -> D1206.",
     "commit": "pending"
   },
   {

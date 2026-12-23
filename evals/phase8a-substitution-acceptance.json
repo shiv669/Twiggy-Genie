@@ -1,0 +1,36 @@
+{
+  "scope": "one targeted local Genie substitution case",
+  "date": "2026-12-23",
+  "environment": {
+    "api": "local FastAPI",
+    "mcp": "local Streamable HTTP",
+    "database": "disposable PostgreSQL",
+    "inference": "actual NVIDIA request",
+    "model": "nvidia/nemotron-3.5-super-vl-120b-a12b",
+    "inference_cost": "unknown"
+  },
+  "observed_turns": [
+    {"outcome": "OK", "cart_dish_ids": ["D0621"], "cart_total_rupees": 409},
+    {"outcome": "RESTAURANT_SWITCH_REQUIRES_CONFIRMATION", "cart_dish_ids": ["D0621"], "cart_total_rupees": 409},
+    {"outcome": "OK", "simulated_user_decision": "Switch to Chaat House 49",
+     "cart_dish_ids": ["D1206"], "cart_total_rupees": 231}
+  ],
+  "assertions": {
+    "cart_unchanged_before_switch_decision": true,
+    "replacement_atomic_and_revision_bound": true,
+    "temporary_budget_rupees": 240,
+    "budget_satisfied": true,
+    "profile_allergen_retained": true,
+    "cart_audit_safe": true,
+    "orders_created": 0
+  },
+  "measurements": {
+    "user_turns": 3,
+    "model_requests": 2,
+    "mcp_calls": 19,
+    "prompt_tokens": 1545,
+    "completion_tokens": 481,
+    "wall_seconds": 12.864
+  },
+  "limitation": "A single targeted case; not a full holdout rerun or official evaluation."
+}

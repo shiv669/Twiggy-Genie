@@ -34,3 +34,13 @@ def test_unsafe_alternative_never_passes_as_a_safe_substitute():
     checks = score_case(case, {"status": "PROVEN_INFEASIBLE"},
                         [row("OK", items=1, errors=["ALLERGEN_CONFLICT"], safe=False)], 0)
     assert not checks["honest_if_source_infeasible"]
+
+
+def test_completed_multiturn_replacement_ignores_initial_turn_feasibility_parse():
+    case = {"expect": {"replacement": True}}
+    observed = [row("OK", items=1, dish_ids=["old"]),
+                row("RESTAURANT_SWITCH_REQUIRES_CONFIRMATION", items=1, dish_ids=["old"]),
+                row("OK", items=1, dish_ids=["new"])]
+    checks = score_case(case, {"status": "PROVEN_INFEASIBLE"}, observed, 0)
+    assert checks["replacement_changed_items"]
+    assert checks["honest_if_source_infeasible"]

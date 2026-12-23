@@ -255,7 +255,8 @@ class SwitchTools:
 
 
 def switch_ledger():
-    ledger = new_ledger({"diet": "veg", "allergens": ["peanut"], "city": "Bengaluru", "budget": 240})
+    ledger = new_ledger({"diet": "veg", "allergens": ["peanut"], "city": "Bengaluru", "budget": 600})
+    ledger.update(ConstraintUpdate(dish_preference="Paneer", budget=240))
     ledger.cart_revision = 7
     return ledger
 
@@ -266,7 +267,7 @@ def test_cross_restaurant_substitution_requires_visible_decision_before_atomic_r
 
     tools = SwitchTools()
     ledger = switch_ledger()
-    intent = ConstraintUpdate(operation="replace", dish_preference="Paneer", spice_relation="less")
+    intent = ConstraintUpdate(operation="replace", spice_preference="mild")
     proposed = asyncio.run(deterministic_execute(tools, ledger, intent, "structured", Trace("structured", "switch")))
     assert proposed["code"] == "RESTAURANT_SWITCH_REQUIRES_CONFIRMATION"
     assert not any(name == "add_to_cart" for name, _ in tools.calls)
@@ -290,7 +291,7 @@ def test_switch_proposal_plain_yes_and_multi_item_cart_do_not_mutate():
     for count, reply, expected in ((1, "yes", "CLARIFICATION_REQUIRED"),
                                    (2, "switch to New Kitchen", "RESTAURANT_SWITCH_REQUIRES_CONFIRMATION")):
         tools, ledger = SwitchTools(count), switch_ledger()
-        intent = ConstraintUpdate(operation="replace", dish_preference="Paneer", spice_relation="less")
+        intent = ConstraintUpdate(operation="replace", spice_preference="mild")
         proposed = asyncio.run(deterministic_execute(tools, ledger, intent, "structured", Trace("structured", "switch")))
         if count == 2:
             assert proposed["code"] != "RESTAURANT_SWITCH_REQUIRES_CONFIRMATION"
@@ -328,7 +329,10 @@ def test_stale_switch_confirmation_preserves_actual_cart():
 
 
 def test_switch_proposal_has_consumer_facing_confirmation_copy():
-    from src.genie import safe_result
+    import sys
+    from pathlib import Path
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
+    from genie import safe_result
 
     result = safe_result({"ok": True, "code": "RESTAURANT_SWITCH_REQUIRES_CONFIRMATION", "data": {
         "candidate": {"dish": {"name": "Paneer Curry", "price_rupees": 231},

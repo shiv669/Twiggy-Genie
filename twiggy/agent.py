@@ -700,18 +700,25 @@ async def deterministic_execute(tools, ledger, intent, strategy, trace):
         all_rows = choices.get("items", [])
         old = next((row for row in all_rows if row["dish"]["id"] == selected["dish_id"]), None)
         candidates = [row for row in all_rows if row["dish"]["id"] != selected["dish_id"]]
-        if intent.dish_preference:
-            candidates = [row for row in candidates if intent.dish_preference.casefold() in row["dish"]["name"].casefold()]
-        if intent.spice_relation:
+        preference = intent.dish_preference or ledger.value("dish_preference")
+        if preference:
+            candidates = [row for row in candidates if preference.casefold() in row["dish"]["name"].casefold()]
+        limit = ledger.value("budget")
+        if limit is not None:
+            candidates = [row for row in candidates
+                          if row["dish"]["price_rupees"] * selected["quantity"] <= limit]
+        relation = intent.spice_relation
+        if relation is None and intent.spice_preference == "mild" and old is not None:
+            relation = "less"
+        if relation:
             if old is None:
                 return {"ok": False, "code": "CURRENT_DISH_UNAVAILABLE", "cart_unchanged": True}
             old_spice = old["dish"]["spice_level"]
             candidates = [row for row in candidates if (row["dish"]["spice_level"] < old_spice
-                if intent.spice_relation == "less" else row["dish"]["spice_level"] > old_spice)]
+                if relation == "less" else row["dish"]["spice_level"] > old_spice)]
         if not candidates:
             if intent.operation == "replace" and len(items) == 1:
                 old_spice = old["dish"].get("spice_level") if old else None
-                limit = ledger.value("budget")
                 examined, candidates, total_count = 0, [], None
                 for offset in (0, 100, 200):
                     page_result = await search_candidates(tools, ledger, limit=100, offset=offset)
@@ -723,10 +730,10 @@ async def deterministic_execute(tools, ledger, intent, strategy, trace):
                         dish = row["dish"]
                         if row["restaurant"]["id"] == restaurant_id:
                             continue
-                        if intent.dish_preference and intent.dish_preference.casefold() not in dish["name"].casefold():
+                        if preference and preference.casefold() not in dish["name"].casefold():
                             continue
-                        if intent.spice_relation and (old_spice is None or not (
-                                dish["spice_level"] < old_spice if intent.spice_relation == "less"
+                        if relation and (old_spice is None or not (
+                                dish["spice_level"] < old_spice if relation == "less"
                                 else dish["spice_level"] > old_spice)):
                             continue
                         if limit is not None and dish["price_rupees"] * selected["quantity"] > limit:
@@ -741,8 +748,8 @@ async def deterministic_execute(tools, ledger, intent, strategy, trace):
                                "quantity": selected["quantity"], "cart_revision": ledger.cart_revision,
                                "old_restaurant_id": restaurant_id, "old_restaurant_name": current["restaurant"]["name"],
                                "restaurant_id": restaurant["id"], "restaurant_name": restaurant["name"],
-                               "dish_name": picked["dish"]["name"], "dish_preference": intent.dish_preference,
-                               "spice_relation": intent.spice_relation, "old_spice_level": old_spice,
+                               "dish_name": picked["dish"]["name"], "dish_preference": preference,
+                               "spice_relation": relation, "old_spice_level": old_spice,
                                "budget": limit, "max_eta_minutes": ledger.value("max_eta_minutes")}
                     ledger.current["pending_restaurant_switch"] = Fact(pending, "agent_candidate",
                                                                        "pending_user_decision", "one_use")

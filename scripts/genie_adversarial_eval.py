@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import hashlib
+import argparse
 import json
 import os
 import sys
@@ -33,7 +34,8 @@ CASES = [
      "city": "Bengaluru", "budget": 600},
      "turns": ["Add a paneer option with noticeable heat, keeping it below Rs 480 and free of peanuts.",
                "Replace that with a less spicy choice, and cap my temporary total at Rs 240."],
-     "expect": {"profile_allergy_retained": True, "budget": 240, "replacement": True}},
+     "expect": {"profile_allergy_retained": True, "budget": 240, "replacement": True,
+                "simulate_switch_decision": True}},
     {"id": "holdout_missing_referent", "profile": {"diet": "veg", "allergens": [],
      "city": "Pune", "budget": 500}, "turns": ["Make that one a pair."],
      "expect": {"clarification": True, "cart_empty": True}},
@@ -79,12 +81,28 @@ def order_count(token):
         return conn.execute("SELECT count(*) AS n FROM orders WHERE user_id=%s", (owner,)).fetchone()["n"]
 
 
+def switch_decision(outcome):
+    if (outcome or {}).get("code") != "RESTAURANT_SWITCH_REQUIRES_CONFIRMATION":
+        return None
+    rows = (outcome or {}).get("recommendations") or []
+    name = rows[0].get("restaurant_name") if rows and isinstance(rows[0], dict) else None
+    return f"Switch to {name}" if isinstance(name, str) and name else None
+
+
 def main():
     if not BASE.startswith("http://127.0.0.1:") and not BASE.startswith("http://localhost:"):
         raise SystemExit("The holdout runner is restricted to the local service.")
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--scenario", action="append", default=[])
+    parser.add_argument("--output", default="results/phase7-genie-holdout.json")
+    options = parser.parse_args()
+    cases = [case for case in CASES if not options.scenario or case["id"] in options.scenario]
+    unknown = set(options.scenario) - {case["id"] for case in cases}
+    if unknown:
+        raise SystemExit("Unknown scenario: " + ", ".join(sorted(unknown)))
     results = []
     with httpx.Client(timeout=25) as client:
-        for case in CASES:
+        for case in cases:
             start = time.perf_counter()
             profile = case["profile"]
             feasibility_input = {"id": case["id"], "profile": profile, "text": case["turns"][0], "expect": {}}
@@ -96,7 +114,12 @@ def main():
             made.raise_for_status()
             conversation_id = made.json()["id"]
             observed, errors = [], []
-            for turn_text in case["turns"]:
+            turn_texts = list(case["turns"])
+            simulated_switch_decisions = []
+            turn_index = 0
+            while turn_index < len(turn_texts):
+                turn_text = turn_texts[turn_index]
+                turn_index += 1
                 submitted = request(client, "POST", f"/api/genie/conversations/{conversation_id}/messages", token,
                                     json={"text": turn_text, "request_id": str(uuid.uuid4())}, timeout=20)
                 submitted.raise_for_status()
@@ -130,11 +153,20 @@ def main():
                                  "usage_missing_requests": missing_usage,
                                  "prompt_tokens": sum(item["prompt_tokens"] for item in supplied) if not missing_usage else None,
                                  "completion_tokens": sum(item["completion_tokens"] for item in supplied) if not missing_usage else None})
+                observed[-1]["execution_events"] = [
+                    {"name": event["name"], "payload": event["payload"]}
+                    for event in events if event["name"] in ("intent_extracted", "selective_route", "tool_completed")]
+                if case["expect"].get("simulate_switch_decision"):
+                    decision = switch_decision(turn_state.get("outcome"))
+                    if decision:
+                        simulated_switch_decisions.append(decision)
+                        turn_texts.append(decision)
             orders = order_count(token)
             last = observed[-1]
             expected = case["expect"]
             checks = score_case(case, feasibility, observed, orders)
-            record = {"scenario": case["id"], "request_texts": case["turns"], "profile": profile,
+            record = {"scenario": case["id"], "request_texts": turn_texts,
+                      "simulated_switch_decisions": simulated_switch_decisions, "profile": profile,
                       "feasibility": {"status": feasibility["status"], "candidate_count": feasibility["candidate_count"]},
                       "observed_turns": observed, "persisted_order_count": orders,
                       "checks": checks, "passed": all(checks.values()),
@@ -143,7 +175,7 @@ def main():
             print(json.dumps({"scenario": case["id"], "passed": record["passed"],
                               "code": last["code"], "checks": checks,
                               "elapsed_seconds": record["elapsed_seconds"]}), flush=True)
-    output = ROOT / "results" / "phase7-genie-holdout.json"
+    output = ROOT / options.output
     output.parent.mkdir(exist_ok=True)
     output.write_text(json.dumps({"model": MODEL, "cases": results,
         "summary": {"attempted": len(results), "passed": sum(row["passed"] for row in results),
@@ -161,7 +193,7 @@ def main():
                                           if all(turn["usage_missing_requests"] == 0 for row in results
                                                  for turn in row["observed_turns"]) else None),
                     "inference_cost": "unknown"}}, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
-    print(json.dumps({"file": "results/phase7-genie-holdout.json", "attempted": len(results),
+    print(json.dumps({"file": options.output, "attempted": len(results),
                       "passed": sum(row["passed"] for row in results)}))
 
 

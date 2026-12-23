@@ -1,4 +1,4 @@
-param([int]$ApiPort = 3001, [int]$DbPort = 55432, [switch]$GenieAcceptance, [switch]$GenieOnly, [switch]$GenieRestart, [switch]$GenieFault, [switch]$GenieReceiptFault, [switch]$WebAcceptance, [switch]$WebFaultAcceptance, [switch]$OfficialEval, [switch]$AdversarialEval, [switch]$GenieHoldout, [int[]]$OfficialCases)
+param([int]$ApiPort = 3001, [int]$DbPort = 55432, [switch]$GenieAcceptance, [switch]$GenieOnly, [switch]$GenieRestart, [switch]$GenieFault, [switch]$GenieReceiptFault, [switch]$WebAcceptance, [switch]$WebFaultAcceptance, [switch]$OfficialEval, [switch]$AdversarialEval, [switch]$GenieHoldout, [string[]]$GenieHoldoutScenario, [string]$GenieHoldoutOutput = 'results/phase7-genie-holdout.json', [int[]]$OfficialCases)
 
 $ErrorActionPreference = 'Stop'
 $repo = Split-Path -Parent $PSScriptRoot
@@ -130,7 +130,9 @@ try {
     }
     if ($GenieHoldout) {
         Write-Output 'RUN scripts/genie_adversarial_eval.py'
-        & $python scripts/genie_adversarial_eval.py
+        $holdoutArgs = @('scripts/genie_adversarial_eval.py', '--output', $GenieHoldoutOutput)
+        foreach ($scenario in $GenieHoldoutScenario) { $holdoutArgs += @('--scenario', $scenario) }
+        & $python @holdoutArgs
         if ($LASTEXITCODE -ne 0) { throw 'Genie holdout evaluation failed' }
     }
     if ($WebAcceptance) {
