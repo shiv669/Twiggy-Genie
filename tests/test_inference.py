@@ -228,6 +228,7 @@ def test_cloudflare_completion_preserves_tools_and_schema_but_drops_nvidia_budge
         assert body["response_format"]["type"] == "json_schema"
         assert body["tools"][0]["function"]["name"] == "search_restaurants"
         assert body["messages"][1]["tool_calls"][0]["id"] == "call-previous"
+        assert body["messages"][1]["content"] == ""
         assert body["messages"][2]["tool_call_id"] == "call-previous"
         assert body["reasoning_effort"] == "low"
         assert "reasoning_budget" not in body

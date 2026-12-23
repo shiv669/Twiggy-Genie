@@ -69,11 +69,14 @@ class InferenceClient:
 
     def _send(self, method, path, **kwargs):
         budget_estimate = kwargs.pop("budget_estimate", 450)
+        budget_model = kwargs.pop("budget_model", None)
+        budget_neurons = kwargs.pop("budget_neurons", 0)
         attempt = 0
         while True:
             try:
                 if method.upper() == "POST" and self.request_gate is not None:
-                    self.request_gate(self.provider, budget_estimate)
+                    self.request_gate(self.provider, budget_estimate, model=budget_model,
+                                      estimated_neurons=budget_neurons)
                 response = self.client.request(method, path, **kwargs)
             except (httpx.TimeoutException, httpx.TransportError):
                 if attempt >= self.retries:
@@ -130,7 +133,8 @@ class InferenceClient:
         self.request_count += 1
         if self.provider == "gemini":
             return self._gemini_complete(model, messages, options)
-        body = {"model": model, "messages": messages, **options}
+        body_messages = self._cloudflare_messages(messages) if self.provider == "cloudflare" else messages
+        body = {"model": model, "messages": body_messages, **options}
         if self.provider != "nvidia":
             body.pop("reasoning_budget", None)
         if self.provider == "groq":
@@ -141,18 +145,33 @@ class InferenceClient:
         if self.provider == "cloudflare":
             body.pop("reasoning_budget", None)
             body.setdefault("reasoning_effort", os.getenv("GENIE_REASONING_EFFORT", "low"))
+        neuron_estimate = self._cloudflare_neurons(model, messages, options)
         return self._send("POST", "/chat/completions", json=body,
-                          budget_estimate=self._estimate(messages, options)).json()
+                          budget_estimate=self._estimate(messages, options),
+                          budget_model=model, budget_neurons=neuron_estimate).json()
+
+    @staticmethod
+    def _cloudflare_messages(messages):
+        # Workers AI rejects null content on an assistant tool-call continuation.
+        return [{**row, "content": ""} if row.get("role") == "assistant"
+                and row.get("tool_calls") and row.get("content") is None else row
+                for row in messages]
 
     @staticmethod
     def _estimate(messages, options):
         from inference_budget import estimate_request_tokens
         return estimate_request_tokens(messages, options)
 
+    def _cloudflare_neurons(self, model, messages, options):
+        if self.provider != "cloudflare":
+            return 0
+        from inference_budget import estimate_cloudflare_neurons
+        return estimate_cloudflare_neurons(model, messages, options)
+
     def _gemini_complete(self, model, messages, options):
         request = self._gemini_body(messages, options)
         result = self._send("POST", f"/{model}:generateContent", json=request,
-                            budget_estimate=self._estimate(messages, options)).json()
+                            budget_estimate=self._estimate(messages, options), budget_model=model).json()
         candidates = result.get("candidates", [])
         parts = candidates[0].get("content", {}).get("parts", []) if candidates else []
         text = "".join(part.get("text", "") for part in parts)
@@ -240,7 +259,9 @@ class InferenceClient:
             body = self._gemini_body(messages, options)
             try:
                 if self.request_gate is not None:
-                    self.request_gate(self.provider, self._estimate(messages, options))
+                    self.request_gate(self.provider, self._estimate(messages, options),
+                                      model=model,
+                                      estimated_neurons=self._cloudflare_neurons(model, messages, options))
                 with self.client.stream("POST", f"/{model}:streamGenerateContent?alt=sse", json=body) as response:
                     if response.status_code >= 400:
                         raise InferenceFailure(response.status_code, "stream")
@@ -258,7 +279,8 @@ class InferenceClient:
             except httpx.TransportError:
                 raise InferenceFailure(0, "transport") from None
             return
-        body = {"model": model, "messages": messages, "stream": True, **options}
+        body_messages = self._cloudflare_messages(messages) if self.provider == "cloudflare" else messages
+        body = {"model": model, "messages": body_messages, "stream": True, **options}
         if self.provider != "nvidia":
             body.pop("reasoning_budget", None)
         if self.provider == "groq":
@@ -270,7 +292,8 @@ class InferenceClient:
             body.pop("reasoning_budget", None)
             body.setdefault("reasoning_effort", os.getenv("GENIE_REASONING_EFFORT", "low"))
         if self.request_gate is not None:
-            self.request_gate(self.provider, self._estimate(messages, options))
+            self.request_gate(self.provider, self._estimate(messages, options), model=model,
+                              estimated_neurons=self._cloudflare_neurons(model, messages, options))
         with self.client.stream("POST", "/chat/completions", json=body) as response:
             if response.status_code >= 400:
                 raise InferenceFailure(response.status_code, "stream")
