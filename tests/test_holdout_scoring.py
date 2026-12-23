@@ -1,4 +1,5 @@
 from scripts.holdout_scoring import score_case
+from scripts.official_evaluation import SOURCE_DISHES, safe_recommendations
 
 
 def row(code, items=0, errors=None, safe=True, total=0, dish_ids=None):
@@ -44,3 +45,17 @@ def test_completed_multiturn_replacement_ignores_initial_turn_feasibility_parse(
     checks = score_case(case, {"status": "PROVEN_INFEASIBLE"}, observed, 0)
     assert checks["replacement_changed_items"]
     assert checks["honest_if_source_infeasible"]
+
+
+def test_exhaustively_infeasible_basket_code_counts_as_an_honest_refusal():
+    case = {"task_type": "ordering", "expect": {"budget": 300}}
+    checks = score_case(case, {"status": "PROVEN_INFEASIBLE"}, [row("NO_FEASIBLE_BASKET")], 0)
+    assert checks["honest_if_source_infeasible"]
+
+
+def test_safe_catalogue_recommendation_is_verified_from_source_record():
+    dish_id = next(key for key, dish in SOURCE_DISHES.items() if dish["veg_type"] == "veg")
+    result = safe_recommendations({"diet": "veg", "allergens": [], "city": "Bengaluru"},
+                                  {"budget": 100000, "max_eta": None, "diet": "veg", "allergens": []},
+                                  [{"dish_id": dish_id}])
+    assert result == 1

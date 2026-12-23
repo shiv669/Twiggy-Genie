@@ -3,7 +3,8 @@
 from __future__ import annotations
 
 
-REFUSAL_CODES = {"NO_MATCHING_DISH", "BUDGET_EXCEEDED", "ETA_EXCEEDED", "RESTAURANT_CLOSED"}
+REFUSAL_CODES = {"NO_MATCHING_DISH", "NO_FEASIBLE_BASKET", "BUDGET_EXCEEDED", "ETA_EXCEEDED",
+                 "RESTAURANT_CLOSED"}
 
 
 def score_case(case, feasibility, observed, orders):

@@ -140,6 +140,21 @@ def test_recommendation_intent_explores_without_mutating_cart_or_previewing():
     assert [name for name, _ in client.calls] == ["search_restaurants"]
 
 
+def test_replacement_without_an_identifiable_current_item_asks_for_clarification():
+    import asyncio
+
+    client = ChoiceClient()
+    ledger = new_ledger({"diet": "veg", "allergens": [], "city": "Bengaluru", "budget": 500})
+    trace = Trace("structured", "replacement needs current item")
+    result = asyncio.run(deterministic_execute(
+        MCPTools(client, trace, ledger), ledger,
+        ConstraintUpdate(operation="replace", dish_preference="Paneer", target_dish_preference="current item"),
+        "structured", trace, "Replace the current cart item with paneer."))
+    assert result["code"] == "CLARIFICATION_REQUIRED"
+    assert "Which current cart item" in result["data"]["question"]
+    assert client.calls == ["view_cart"]
+
+
 def test_explicit_purchase_language_can_recover_other_intent_without_changing_recommendations():
     import asyncio
     from twiggy.agent import explicit_purchase_action, specific_selection_request

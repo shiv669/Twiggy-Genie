@@ -730,7 +730,8 @@ async def deterministic_execute(tools, ledger, intent, strategy, trace, user_tex
         selected = next((x for x in items if wanted and wanted.casefold() in x.get("dish_name", "").casefold()),
                         items[0] if len(items) == 1 else None)
         if not selected:
-            return {"ok": False, "code": "CART_ITEM_NOT_IDENTIFIED", "next_action": "clarify_dish"}
+            return {"ok": True, "code": "CLARIFICATION_REQUIRED",
+                    "data": {"question": "Which current cart item should I replace?"}}
         if intent.operation == "set_quantity":
             if intent.quantity is None:
                 return {"ok": True, "code": "CLARIFICATION_REQUIRED", "data": {"question": "What total quantity should I use?"}}
