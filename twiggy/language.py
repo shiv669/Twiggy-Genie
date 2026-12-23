@@ -148,6 +148,7 @@ def _extract_budget(text: str) -> int | None:
 def _extract_quantity(text: str) -> tuple[int | None, str | None]:
     number = _number_pattern()
     set_forms = (
+        rf"\b(?:exactly|a\s+total\s+of)\s+({number})\s+(?:servings?|portions?|orders?)\b",
         rf"\b(?:make|set|change|keep)\s+(?:it\s+|the\s+quantity\s+to\s+)?({number})\b",
         rf"\b({number})\s+set\s+it\b",
         rf"\b({number})\s+set\b",

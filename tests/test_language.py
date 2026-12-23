@@ -34,6 +34,11 @@ def test_quantity_commands_keep_set_and_add_semantics_distinct():
     assert normalize_request("Do you have two paneer dishes?").quantity is None
 
 
+def test_exact_serving_count_is_an_absolute_quantity():
+    count = normalize_request("Please add exactly nine servings of Masala Dosa to my cart")
+    assert (count.quantity, count.quantity_mode) == (9, "set")
+
+
 def test_negation_is_not_removed_and_allergen_alias_is_canonicalized():
     value = normalize_request("No groundnuts, egg nahi, and less spicy")
     assert value.allergens == ("egg", "peanut")

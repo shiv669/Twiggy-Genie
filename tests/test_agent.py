@@ -398,6 +398,18 @@ def test_absolute_quantity_and_increment_have_distinct_mcp_actions():
         assert tools.calls[-1][1]["expected_revision"] == 3
 
 
+def test_explicit_total_quantity_overrides_model_default_for_a_named_dish():
+    import asyncio
+    tools = StubTools({"items": [], "restaurant": None, "revision": 0})
+    ledger = new_ledger({"diet": "veg", "allergens": [], "city": "Bengaluru", "budget": 5000})
+    intent = ConstraintUpdate(operation="shop", requested_items=[{"dish_preference": "D1", "quantity": 1}],
+                              quantity=9, quantity_mode="set")
+    asyncio.run(deterministic_execute(tools, ledger, intent, "structured",
+                                      Trace("structured", "quantity"), "exactly nine servings of D1"))
+    mutation = next(arguments for name, arguments in tools.calls if name == "add_to_cart")
+    assert mutation["quantity"] == 9
+
+
 def test_ambiguous_quantity_leaves_existing_cart_untouched():
     import asyncio
     tools = StubTools({"items": [{"dish_id": "D1", "dish_name": "Paneer", "quantity": 1}],
