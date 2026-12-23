@@ -114,7 +114,7 @@ class InferenceClient:
                 if len(batch) < 100:
                     break
                 page += 1
-            return [{"id": row.get("name", ""), **row} for row in rows]
+            return [{**row, "id": row.get("name", "")} for row in rows]
         payload = self._send("GET", "/models").json()
         if self.provider == "gemini":
             return [{"id": row["name"], **row} for row in payload.get("models", [])]

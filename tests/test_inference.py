@@ -208,7 +208,8 @@ def test_cloudflare_model_discovery_uses_account_catalog():
         assert request.url.path == "/client/v4/accounts/acct-test/ai/models/search"
         assert request.url.params["task"] == "Text Generation"
         return httpx.Response(200, json={"success": True, "result": [
-            {"name": "@cf/openai/gpt-oss-120b", "task": {"name": "Text Generation"}},
+            {"id": "internal-id", "name": "@cf/openai/gpt-oss-120b",
+             "task": {"name": "Text Generation"}},
         ]})
 
     client = InferenceClient("test-only", provider="cloudflare", account_id="acct-test")
