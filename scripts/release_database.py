@@ -23,6 +23,17 @@ def _connect_as(user, password):
     return psycopg.connect(dsn, **options)
 
 
+def _authenticates(user, password):
+    try:
+        with _connect_as(user, password) as connection:
+            connection.execute("SELECT 1").fetchone()
+        return True
+    except psycopg.Error as exc:
+        if exc.sqlstate == "28P01" or "password authentication failed" in str(exc).casefold():
+            return False
+        raise
+
+
 def release():
     role = "twiggy_app"
     password = os.environ.get("TWIGGY_APP_PASSWORD", "")
@@ -34,8 +45,20 @@ def release():
     with connect() as conn:
         exists = conn.execute("SELECT 1 FROM pg_roles WHERE rolname=%s", (role,)).fetchone()
         if exists:
-            conn.execute(sql.SQL("ALTER ROLE {} WITH LOGIN PASSWORD {} NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT")
-                         .format(sql.Identifier(role), sql.Literal(password)))
+            attributes = conn.execute(
+                "SELECT rolsuper, rolcreatedb, rolcreaterole, rolreplication "
+                "FROM pg_roles WHERE rolname=%s", (role,),
+            ).fetchone()
+            if any(attributes.values()):
+                raise RuntimeError("runtime database role has elevated attributes")
+            # Rotate through the existing login itself. PostgreSQL lets a role
+            # change its own password; this avoids assuming master-role ADMIN
+            # membership for a role created by an earlier deployment.
+            if not _authenticates(role, password):
+                with _connect_as(role, old_password) as app_conn:
+                    app_conn.execute(sql.SQL("ALTER ROLE {} WITH PASSWORD {}")
+                                     .format(sql.Identifier(role), sql.Literal(password)))
+                    app_conn.commit()
         else:
             conn.execute(sql.SQL("CREATE ROLE {} WITH LOGIN PASSWORD {} NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT")
                          .format(sql.Identifier(role), sql.Literal(password)))
