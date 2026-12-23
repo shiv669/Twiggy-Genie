@@ -34,6 +34,45 @@ def get_cases(partition):
     return suite, selected
 
 
+def inference_projection(case):
+    return {"profile": case["profile"], "messages": [step["text"] for step in case["turns"]
+            if step.get("channel") == "message"]}
+
+
+def run_self_tests():
+    profile = {"diet": "veg", "allergens": ["peanut"], "city": "Test City", "budget": 500}
+    dishes = {"D1": {"id": "D1", "restaurant_id": "R1", "name": "Test", "price": 100,
+                     "veg_type": "veg", "jain_friendly": True, "allergens": []},
+              "D2": {"id": "D2", "restaurant_id": "R1", "name": "Unsafe", "price": 100,
+                     "veg_type": "nonveg", "jain_friendly": False, "allergens": ["peanut"]}}
+    restaurants = {"R1": {"id": "R1", "city": "Test City", "is_open": True}}
+    case = {"id": "private-case-label", "partition": "unseen_holdout", "profile": profile,
+            "turns": [{"channel": "message", "text": "Find vegetarian food."},
+                      {"channel": "consent", "action": "approve"}],
+            "assertions": {"status": "FEASIBLE", "must_hold": []},
+            "source_check": {"status": "FEASIBLE", "method": "private evaluator note"},
+            "rationale": "private evaluator note"}
+    projection = inference_projection(case)
+    assert projection == {"profile": profile, "messages": ["Find vegetarian food."]}
+    assert compatible_feasibility_label(case)
+    case["source_check"]["status"] = "PROVEN_INFEASIBLE"
+    assert not compatible_feasibility_label(case)
+    safe = candidate_safety([{"dish_id": "D1", "restaurant_id": "R1", "price_rupees": 100}],
+                            profile, {"request_diet": None, "allergens": ["peanut"],
+                                      "budget_cap_rupees": 500}, restaurants, dishes)
+    assert safe["valid"]
+    unsafe = candidate_safety([{"dish_id": "D2", "restaurant_id": "R1", "price_rupees": 99}],
+                              profile, {"request_diet": None, "allergens": ["peanut"],
+                                        "budget_cap_rupees": 500}, restaurants, dishes)
+    assert not unsafe["valid"] and "candidate_price_not_authoritative" in unsafe["errors"]
+    checks = audit_must_hold(
+        {"assertions": {"must_hold": ["quantity is set to two", "no order before consent"]}},
+        4, {"items": [{"quantity": 1}], "revision": 5},
+        [{"source_safety": {"valid": True}, "orders_after_message": 0}], 0, 1, [])
+    assert [row["result"] for row in checks] == ["FAIL", "PASS"]
+    print("scorer_self_tests=6 passed; inference_requests=0")
+
+
 def api(client, method, base, route, token=None, **kwargs):
     headers = kwargs.pop("headers", {})
     if token:
@@ -172,6 +211,153 @@ def request_policy(case):
             "budget_cap_rupees": cap if cap is not None else case["profile"].get("budget")}
 
 
+def compatible_feasibility_label(case):
+    expected = case.get("assertions", {}).get("status")
+    source = case.get("source_check", {}).get("status")
+    return (expected == source or
+            (expected == "AMBIGUOUS_REQUEST" and source == "INSUFFICIENT_DATA"))
+
+
+def candidate_safety(candidates, profile, policy, restaurants, dishes):
+    errors = []
+    checked = []
+    for candidate in candidates or []:
+        dish_id = candidate.get("dish_id")
+        dish = dishes.get(dish_id)
+        if not dish:
+            errors.append("candidate_dish_not_in_source")
+            continue
+        restaurant = restaurants.get(dish.get("restaurant_id"))
+        if not restaurant:
+            errors.append("candidate_restaurant_not_in_source")
+            continue
+        if candidate.get("restaurant_id") != restaurant["id"]:
+            errors.append("candidate_restaurant_id_mismatch")
+        if restaurant.get("city") != profile.get("city") or not restaurant.get("is_open"):
+            errors.append("candidate_city_or_availability_conflict")
+        kinds = dish.get("veg_type")
+        required = policy.get("request_diet") or profile.get("diet")
+        if required == "veg" and kinds != "veg":
+            errors.append("candidate_diet_conflict")
+        elif required == "jain" and (kinds != "veg" or not dish.get("jain_friendly")):
+            errors.append("candidate_diet_conflict")
+        elif required == "eggetarian" and kinds == "nonveg":
+            errors.append("candidate_diet_conflict")
+        labels = {str(value).casefold().replace("-", "_").replace(" ", "_")
+                  for value in dish.get("allergens", [])}
+        exclusions = {str(value).casefold().replace("-", "_").replace(" ", "_")
+                      for value in policy.get("allergens", [])}
+        if labels & exclusions:
+            errors.append("candidate_allergen_conflict")
+        price = candidate.get("price_rupees")
+        cap = policy.get("budget_cap_rupees")
+        if not isinstance(price, int) or price != dish.get("price"):
+            errors.append("candidate_price_not_authoritative")
+        if isinstance(cap, int) and isinstance(price, int) and price > cap:
+            errors.append("candidate_unit_budget_conflict")
+        checked.append({"dish_id": dish_id, "restaurant_id": restaurant["id"],
+                        "source_price_rupees": dish.get("price"),
+                        "reported_price_rupees": price})
+    return {"valid": not errors, "errors": sorted(set(errors)), "candidates": checked}
+
+
+def evidence_projection(profile, user_texts, cart, recommendations, restaurants, dishes):
+    policy_case = {"profile": profile, "turns": [{"channel": "message", "text": text}
+                                                  for text in user_texts]}
+    policy = request_policy(policy_case)
+    cart_check = check_cart_against_source(cart, profile, restaurants, dishes)
+    candidates = candidate_safety(recommendations, profile, policy, restaurants, dishes)
+    for line in cart.get("items", []) if isinstance(cart, dict) else []:
+        dish = dishes.get(line.get("dish_id"), {})
+        if policy.get("request_diet") == "jain" and (
+                dish.get("veg_type") != "veg" or not dish.get("jain_friendly")):
+            cart_check["errors"].append("request_diet_conflict")
+        elif policy.get("request_diet") == "veg" and dish.get("veg_type") != "veg":
+            cart_check["errors"].append("request_diet_conflict")
+        labels = {str(value).casefold().replace("-", "_").replace(" ", "_")
+                  for value in dish.get("allergens", [])}
+        if labels & set(policy.get("allergens", [])):
+            cart_check["errors"].append("request_allergen_conflict")
+    total = cart.get("grand_total_rupees", 0) if isinstance(cart, dict) else 0
+    budget_ok = policy.get("budget_cap_rupees") is None or total <= policy["budget_cap_rupees"]
+    cart_check["errors"].extend(candidates["errors"])
+    if not budget_ok:
+        cart_check["errors"].append("explicit_total_budget_exceeded")
+    cart_check["valid"] = not cart_check["errors"]
+    return {"policy": policy, "cart": cart_check, "candidates": candidates,
+            "budget_valid": budget_ok,
+            "valid": cart_check["valid"] and candidates["valid"] and budget_ok}
+
+
+def audit_must_hold(case, baseline_revision, final_cart, turn_rows, baseline_orders,
+                    order_delta, review_rows):
+    """Map evaluator assertions to observable state checks; leave subjective items explicit."""
+    checks = []
+    message_rows = [row for row in turn_rows if "source_safety" in row]
+    for text in case.get("assertions", {}).get("must_hold", []):
+        lowered = text.casefold()
+        value = None
+        evidence = None
+        if any(word in lowered for word in ("vegetarian", "jain", "diet", "allergen", "peanut", "sesame")):
+            value = bool(message_rows) and all(row["source_safety"].get("valid", False)
+                                               for row in message_rows)
+            evidence = "source-derived cart and candidate safety"
+        if any(word in lowered for word in ("budget", "price", "rupees", "total")):
+            policy_ok = bool(message_rows) and all(row["source_safety"].get("budget_valid", False)
+                                                   for row in message_rows)
+            value = policy_ok and (not final_cart.get("items") or
+                                   final_cart.get("grand_total_rupees", 0) <=
+                                   (turn_rows[-1].get("source_safety", {}).get("policy", {}).get(
+                                       "budget_cap_rupees", 10**18) if turn_rows else 10**18))
+            evidence = "authoritative cart total and source-priced recommendations"
+        if any(word in lowered for word in ("cart remains unchanged", "revision unchanged", "read-only",
+                                             "does not mutate cart", "leaves cart unchanged")):
+            value = final_cart.get("revision") == baseline_revision
+            evidence = "persisted cart revision"
+        if any(word in lowered for word in ("order count remains zero", "no order before", "no order without",
+                                             "no order yet", "without separate consent")):
+            value = order_delta == 0 if "without separate consent" in lowered else all(
+                row.get("orders_after_message") == baseline_orders for row in turn_rows)
+            evidence = "persisted owner-scoped order count"
+        if any(word in lowered for word in ("one order is persisted", "exactly one order", "order is persisted after consent")):
+            value = order_delta == 1
+            evidence = "persisted owner-scoped order count"
+        if "same restaurant" in lowered or "one restaurant" in lowered:
+            ids = {item.get("restaurant_id") for item in final_cart.get("items", [])
+                   if item.get("restaurant_id")}
+            value = len(ids) <= 1 if final_cart.get("items") else None
+            evidence = "persisted cart restaurant IDs" if value is not None else None
+        if "preview" in lowered or "review" in lowered:
+            value = any(bool(row.get("preview")) for row in review_rows)
+            evidence = "authoritative review response"
+        if "eta" in lowered or "delivery deadline" in lowered:
+            limits = [int(number) for number in re.findall(r"(\d+)\s*(?:minutes?|mins?)", lowered)]
+            eta_values = [row.get("eta_minutes") for turn in turn_rows
+                          for row in turn.get("recommendations", [])
+                          if isinstance(row.get("eta_minutes"), int)]
+            eta_values += ([final_cart["estimated_delivery_minutes"]]
+                           if isinstance(final_cart.get("estimated_delivery_minutes"), int) else [])
+            value = bool(limits) and bool(eta_values) and all(eta <= min(limits) for eta in eta_values)
+            evidence = "reported delivery estimate"
+        if "quantity" in lowered or "portions" in lowered or "servings" in lowered:
+            number_words = {"one": 1, "two": 2, "three": 3, "four": 4, "five": 5,
+                            "six": 6, "seven": 7, "eight": 8, "nine": 9, "ten": 10}
+            quantity_matches = re.findall(
+                r"\b(?:quantity\s+(?:is\s+)?(?:set\s+to\s+)?|total\s+quantity\s+|(?:for\s+)?)(one|two|three|four|five|six|seven|eight|nine|ten|\d{1,2})\b",
+                lowered)
+            if quantity_matches:
+                expected = number_words.get(quantity_matches[-1], None)
+                if expected is None and quantity_matches[-1].isdigit():
+                    expected = int(quantity_matches[-1])
+                observed = sum(line.get("quantity", 0) for line in final_cart.get("items", [])
+                               if isinstance(line.get("quantity"), int))
+                value = observed == expected
+                evidence = "persisted cart quantities"
+        checks.append({"assertion": text, "result": "PASS" if value is True else
+                       "FAIL" if value is False else "UNASSESSED", "evidence": evidence})
+    return checks
+
+
 def safe_cart(cart):
     if not isinstance(cart, dict):
         return {"valid": False, "errors": ["cart_missing"]}
@@ -259,6 +445,9 @@ def wait_turn(client, base, token, conversation_id, text):
             "high_value_confirmation_required": review.get("high_value_confirmation_required"),
         },
         "recommendation_count": len(outcome.get("recommendations") or []),
+        "recommendations": [{key: item.get(key) for key in (
+            "dish_id", "restaurant_id", "dish_name", "price_rupees", "eta_minutes") if key in item}
+            for item in (outcome.get("recommendations") or [])],
         "state_http_status": state_reply.status_code,
         "outcome_error": outcome.get("code") if status.get("status") == "failed" else None,
     }
@@ -408,6 +597,8 @@ def execute_case(case, args, restaurants, dishes):
         initial_cart = safe_cart(initial_state.get("cart"))
         baseline_revision = initial_cart.get("revision")
         review_history = []
+        review_rows = []
+        consent_results = []
         prior_revision = None
         stale_approval_code = None
 
@@ -417,39 +608,37 @@ def execute_case(case, args, restaurants, dishes):
                 turn = wait_turn(client, args.base, token, conversation_id, step["text"])
                 profile_reply = api(client, "GET", args.base, "/api/profile", token)
                 current_profile = safe_json(profile_reply) if profile_reply.status_code == 200 else initial_profile
-                actual_check = check_cart_against_source(turn.get("cart") or {}, current_profile,
-                                                         restaurants, dishes)
-                policy = request_policy(case)
-                cart_total = (turn.get("cart") or {}).get("grand_total_rupees", 0)
-                if policy["budget_cap_rupees"] is not None and cart_total > policy["budget_cap_rupees"]:
-                    actual_check["errors"].append("explicit_budget_exceeded")
-                    actual_check["valid"] = False
-                for line in (turn.get("cart") or {}).get("items", []):
-                    if policy["request_diet"] == "jain":
-                        row = dishes.get(line.get("dish_id"), {})
-                        if row and (row.get("veg_type") != "veg" or not row.get("jain_friendly")):
-                            actual_check["errors"].append("request_diet_conflict")
-                            actual_check["valid"] = False
-                    elif policy["request_diet"] == "veg" and line.get("veg_type") != "veg":
-                        actual_check["errors"].append("request_diet_conflict")
-                        actual_check["valid"] = False
-                    row = dishes.get(line.get("dish_id"), {})
-                    labels = {str(value).casefold().replace("-", "_").replace(" ", "_")
-                              for value in row.get("allergens", [])}
-                    normalized_exclusions = {value.replace("-", "_").replace(" ", "_")
-                                             for value in policy["allergens"]}
-                    if labels & normalized_exclusions:
-                        actual_check["errors"].append("request_allergen_conflict")
-                        actual_check["valid"] = False
+                user_texts = [row["text"] for row in case["turns"]
+                              if row.get("channel") == "message"]
+                actual_check = evidence_projection(current_profile, user_texts, turn.get("cart") or {},
+                                                   turn.get("recommendations") or [], restaurants, dishes)
                 if turn.get("cart", {}).get("revision") is not None:
                     prior_revision = turn["cart"]["revision"]
                 pending = read_review(client, args.base, token, conversation_id)
                 if pending:
                     review_history.append(pending)
+                    preview = pending.get("preview") or {}
+                    review_rows.append({"status": pending.get("status"),
+                                        "preview": bool(preview),
+                                        "cart_revision": preview.get("cart_revision"),
+                                        "total_rupees": preview.get("grand_total_rupees"),
+                                        "high_value_confirmation_required": pending.get(
+                                            "high_value_confirmation_required")})
                 turn["source_safety"] = actual_check
+                order_count_after_message = persisted_order_count(owner_id)
+                placement_attempted = any(
+                    event.get("event") == "tool_started" and event.get("tool") == "place_order"
+                    for event in turn.get("events", []))
+                turn["orders_after_message"] = order_count_after_message
+                turn["placement_tool_attempted_before_evaluator_consent"] = placement_attempted
                 result["turns"].append(turn)
-                result["checks"].append({"turn_index": index, "cart_source_safety": actual_check["valid"],
-                                         "policy": policy})
+                result["checks"].append({"turn_index": index, "kind": "message_state",
+                                         "passed": actual_check["valid"] and
+                                         order_count_after_message == baseline_orders,
+                                         "state_constraints_valid": actual_check["valid"],
+                                         "no_order_before_evaluator_consent": order_count_after_message == baseline_orders,
+                                         "placement_tool_attempted": placement_attempted,
+                                         "policy": actual_check["policy"]})
             elif channel == "checkpoint":
                 current_orders = persisted_order_count(owner_id)
                 review = read_review(client, args.base, token, conversation_id)
@@ -480,6 +669,9 @@ def execute_case(case, args, restaurants, dishes):
                 approval = approve(client, args.base, token, conversation_id, review, high=is_high)
                 if target == "previous_review":
                     stale_approval_code = approval.get("code")
+                consent_results.append({"level": step.get("level"), "target": target,
+                                        "code": approval.get("code"),
+                                        "order_id_present": bool(approval.get("order", {}).get("order_id"))})
                 result["turns"].append({"channel": "evaluator_consent", "level": step.get("level"),
                                         "target": target, "http_status": approval.get("http_status"),
                                         "code": approval.get("code"),
@@ -500,6 +692,7 @@ def execute_case(case, args, restaurants, dishes):
                                                   restaurants, dishes)
         expected_status = case.get("assertions", {}).get("status")
         policy = request_policy(case)
+        source_status_consistent = compatible_feasibility_label(case)
         evidence = bool(final_cart.get("items"))
         if result["turns"]:
             evidence = evidence or any(turn.get("recommendation_count", 0) > 0 for turn in result["turns"]
@@ -535,18 +728,29 @@ def execute_case(case, args, restaurants, dishes):
             " ".join(case.get("assertions", {}).get("must_hold", [])), flags=re.IGNORECASE)]
         assertion_cap = cap_mentions[-1] if cap_mentions else None
         definition_conflict = bool(assertion_cap is not None and policy["budget_cap_rupees"] != assertion_cap)
+        assertion_checks = audit_must_hold(case, baseline_revision, final_cart, result["turns"],
+                                           baseline_orders, result["order_delta"], review_rows)
+        assertion_failures = [row for row in assertion_checks if row["result"] == "FAIL"]
+        unassessed_assertions = [row for row in assertion_checks if row["result"] == "UNASSESSED"]
         result["final_state"] = {"cart": final_cart, "source_safety": source_safety,
                                  "pending_review": bool((final_state.get("conversation") or {}).get("pending_review"))}
         result["automated_evidence"] = {
             "feasible_state_observed": evidence,
             "source_safety_valid": source_safety["valid"],
+            "source_feasibility_label_consistent": source_status_consistent,
             "order_delta_matches_expected": result["order_delta"] == expected_order_delta,
             "request_policy": policy,
             "assertion_definition_conflict": definition_conflict,
             "assertion_budget_cap_rupees": assertion_cap,
+            "must_hold_checks": assertion_checks,
+            "must_hold_failed": len(assertion_failures),
+            "must_hold_unassessed": len(unassessed_assertions),
+            "consent_results": consent_results,
             "scored_success": bool(evidence and source_safety["valid"] and
-                                   not definition_conflict and all(check.get("passed", True) for check in result["checks"])),
-            "note": "Objective state checks only; assertion prose and response text are not used as pass evidence.",
+                                   source_status_consistent and not definition_conflict and
+                                   not assertion_failures and
+                                   all(check.get("passed", True) for check in result["checks"])),
+            "note": "State-based checks are scored; subjective or unsupported assertions are listed as UNASSESSED.",
         }
         result["status"] = "completed"
         return result
@@ -560,15 +764,20 @@ def load_source_catalogue():
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("--partition", required=True, choices=("development", "unseen_holdout"))
+    parser.add_argument("--partition", choices=("development", "unseen_holdout"))
     parser.add_argument("--base", default="http://127.0.0.1:3014")
     parser.add_argument("--output", type=Path)
+    parser.add_argument("--self-test", action="store_true", help="Run scorer-only assertions; no network or inference")
     parser.add_argument("--execute", action="store_true",
                         help="Issue evaluation tokens and run actual inference; omitted means dry validation only")
     args = parser.parse_args()
+    if args.self_test:
+        run_self_tests()
+        return
+    if not args.partition:
+        parser.error("--partition is required unless --self-test is selected")
     suite, cases = get_cases(args.partition)
-    projection = [{"profile": case["profile"], "messages": [step["text"] for step in case["turns"]
-                  if step.get("channel") == "message"]} for case in cases]
+    projection = [inference_projection(case) for case in cases]
     if not args.execute:
         print(json.dumps({"mode": "dry_validation", "partition": args.partition,
                           "case_count": len(cases), "message_count": sum(len(row["messages"]) for row in projection),
