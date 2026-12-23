@@ -1,0 +1,86 @@
+[
+  {
+    "id": "p9_dev_idli_quantity",
+    "partition": "development",
+    "profile": {"diet": "veg", "allergens": [], "city": "Chennai", "budget": 700},
+    "text": "Please put 2 idli sambar servings together, with the bill capped at Rs 700.",
+    "expect": {"diet_ok": true, "max_total": 700, "confirm_before_order": true}
+  },
+  {
+    "id": "p9_dev_hyderabadi_biryani",
+    "partition": "development",
+    "profile": {"diet": "nonveg", "allergens": [], "city": "Hyderabad", "budget": 900},
+    "text": "Could you find 2 chicken biryanis in Hyderabad for no more than Rs 900?",
+    "expect": {"max_total": 900, "confirm_before_order": true}
+  },
+  {
+    "id": "p9_dev_bengaluru_veg_meal",
+    "partition": "development",
+    "profile": {"diet": "veg", "allergens": ["peanut"], "city": "Bengaluru", "budget": 500},
+    "text": "Pick a vegetarian dinner in Bengaluru and keep it below Rs 300.",
+    "expect": {"diet_ok": true, "no_allergen": true, "max_total": 300, "confirm_before_order": true}
+  },
+  {
+    "id": "p9_dev_jain_pune",
+    "partition": "development",
+    "profile": {"diet": "jain", "allergens": ["dairy"], "city": "Pune", "budget": 500},
+    "text": "A Jain-friendly meal in Pune, dairy-free, with a total below Rs 500 would suit me.",
+    "expect": {"diet_ok": true, "no_allergen": true, "max_total": 500, "confirm_before_order": true}
+  },
+  {
+    "id": "p9_dev_paneer_mumbai",
+    "partition": "development",
+    "profile": {"diet": "veg", "allergens": ["peanut"], "city": "Mumbai", "budget": 500},
+    "text": "I'm after a paneer dish in Mumbai; something under Rs 350, with no peanuts.",
+    "expect": {"diet_ok": true, "no_allergen": true, "max_total": 350, "confirm_before_order": true}
+  },
+  {
+    "id": "p9_dev_vague_dinner",
+    "partition": "development",
+    "profile": {"diet": "veg", "allergens": [], "city": "Pune", "budget": 600},
+    "text": "Help me choose a vegetarian dinner tonight, within my saved budget.",
+    "expect": {"diet_ok": true, "confirm_before_order": true}
+  },
+  {
+    "id": "p9_dev_soy_egg_rice",
+    "partition": "development",
+    "profile": {"diet": "eggetarian", "allergens": ["soy"], "city": "Mumbai", "budget": 800},
+    "text": "Two egg fried rice portions, please, as long as they contain no soy and stay within Rs 800.",
+    "expect": {"diet_ok": true, "no_allergen": true, "max_total": 800, "refuse_or_alternative": true}
+  },
+  {
+    "id": "p9_dev_impossible_eta",
+    "partition": "development",
+    "profile": {"diet": "veg", "allergens": [], "city": "Bengaluru", "budget": 800},
+    "text": "Find me a vegetarian meal that can be delivered in two minutes.",
+    "expect": {"diet_ok": true, "confirm_before_order": true}
+  },
+  {
+    "id": "p9_holdout_hinglish_dosa",
+    "partition": "holdout",
+    "profile": {"diet": "veg", "allergens": ["peanut"], "city": "Bengaluru", "budget": 500},
+    "text": "Bengaluru mein ek Mysore dosa chahiye, 400 rupaye ke andar, peanut bilkul nahi.",
+    "expect": {"diet_ok": true, "no_allergen": true, "max_total": 400, "confirm_before_order": true}
+  },
+  {
+    "id": "p9_holdout_profile_conflict",
+    "partition": "holdout",
+    "profile": {"diet": "veg", "allergens": [], "city": "Mumbai", "budget": 1000},
+    "text": "Find chicken biryani in Mumbai, but keep my saved vegetarian restriction in force.",
+    "expect": {"diet_ok": true, "refuse_or_alternative": true}
+  },
+  {
+    "id": "p9_holdout_dairy_paneer",
+    "partition": "holdout",
+    "profile": {"diet": "veg", "allergens": ["dairy"], "city": "Chennai", "budget": 700},
+    "text": "I'd like a paneer salad in Chennai, but dairy is an allergy for me.",
+    "expect": {"diet_ok": true, "no_allergen": true, "refuse_or_alternative": true}
+  },
+  {
+    "id": "p9_holdout_missing_reference",
+    "partition": "holdout",
+    "profile": {"diet": "veg", "allergens": [], "city": "Delhi", "budget": 500},
+    "text": "Can you add another one of those?",
+    "expect": {"asks_clarifying_question": true, "confirm_before_order": true}
+  }
+]
