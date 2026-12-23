@@ -4,12 +4,15 @@ import json
 import os
 import sys
 import uuid
+from datetime import datetime, timedelta, timezone
 
 import httpx
 from mcp import Client
 
 sys.path.insert(0, str(__import__("pathlib").Path(__file__).resolve().parents[1] / "scripts"))
 from mcp_smoke import Bearer
+sys.path.insert(0, str(__import__("pathlib").Path(__file__).resolve().parents[1] / "src"))
+from db import connect
 
 BASE = os.getenv("TWIGGY_TEST_URL", "http://127.0.0.1:3001")
 
@@ -70,7 +73,15 @@ async def main():
             assert other_memory.json()["source_order_count"] == 0
 
             # The SSE is held open while a separate authenticated MCP cancellation
-            # changes persisted state; the next poll must publish that exact status.
+            # changes persisted state. Move the isolated simulator clock fixture
+            # forward past its real two-minute acceptance milestone.
+            with connect() as conn:
+                owner = conn.execute("SELECT user_id FROM orders WHERE id=%s", (order_id,)).fetchone()["user_id"]
+                accelerated = datetime.now(timezone.utc) - timedelta(minutes=3)
+                conn.execute("UPDATE orders SET created_at=%s WHERE id=%s AND user_id=%s",
+                             (accelerated, order_id, owner))
+                conn.execute("UPDATE order_status_history SET changed_at=%s WHERE order_id=%s AND status='placed'",
+                             (accelerated, order_id))
             seen = []
             async with web.stream("GET", f"/api/genie/orders/{order_id}/events", headers=a) as stream:
                 stream.raise_for_status()
@@ -81,13 +92,13 @@ async def main():
                     if line.startswith("data: ") and event_name == "order_status":
                         event = json.loads(line[6:])
                         seen.append(event["status"])
-                        if event["status"] == "PLACED":
+                        if event["status"] == "ACCEPTED":
                             cancelled = (await mcp.call_tool("cancel_order", {"order_id": order_id})).structured_content
                             assert cancelled["ok"]
                         elif event["status"] == "CANCELLED":
                             break
                         event_name = None
-            assert seen == ["PLACED", "CANCELLED"], seen
+            assert seen == ["PLACED", "ACCEPTED", "CANCELLED"], seen
 
         reset = await web.put("/api/genie/preferences", headers=a,
                               json={"enabled": False, "reset": True})
