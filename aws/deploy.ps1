@@ -206,7 +206,7 @@ $history = aws lightsail get-container-service-deployments --region $region --se
 if ($LASTEXITCODE -ne 0) { throw 'Could not inspect Twiggy deployments before update' }
 $previousDeployment = @($history | Where-Object { $_.state -eq 'ACTIVE' -and $_.publicEndpoint } | Sort-Object version -Descending | Select-Object -First 1)[0]
 if ($apiAlreadyPresent -and -not $previousDeployment) { throw 'No active public deployment is available for rollback' }
-$webAlreadyPresent = $latest -and $latest.containers.web -and $latest.containers.web -eq $webImage
+$webAlreadyPresent = $latest -and $latest.state -eq 'ACTIVE' -and $latest.containers.web -and $latest.containers.web -eq $webImage
 if (-not $apiAlreadyPresent -or $latest.containers.api -ne $image -or -not $webAlreadyPresent) {
     Invoke-LightsailJson 'create-container-service-deployment' @{
         serviceName=$serviceName;

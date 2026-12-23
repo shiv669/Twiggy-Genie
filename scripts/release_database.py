@@ -34,6 +34,20 @@ def _authenticates(user, password):
         raise
 
 
+def _migration_failure_kind(exc):
+    text = str(exc).casefold()
+    state = getattr(exc, "sqlstate", None)
+    if state == "28P01" or "password authentication failed" in text:
+        return "database_authentication"
+    if state == "42501" or "permission denied" in text:
+        return "database_permission"
+    if "certificate verify" in text or "ssl" in text:
+        return "database_tls"
+    if "timeout" in text or "could not translate host" in text or "connection refused" in text:
+        return "database_connectivity"
+    return "migration_or_database"
+
+
 def release():
     role = "twiggy_app"
     password = os.environ.get("TWIGGY_APP_PASSWORD", "")
@@ -42,7 +56,11 @@ def release():
         raise RuntimeError("new and previous runtime credentials are required for rotation")
 
     print("RELEASE_STEP stage=migrations status=begin", flush=True)
-    apply_migrations()
+    try:
+        apply_migrations()
+    except Exception as exc:
+        print("RELEASE_STEP stage=migrations status=failed category=" + _migration_failure_kind(exc), flush=True)
+        raise RuntimeError("locked migration execution failed") from None
     print("RELEASE_STEP stage=migrations status=complete", flush=True)
     with connect() as conn:
         exists = conn.execute("SELECT 1 FROM pg_roles WHERE rolname=%s", (role,)).fetchone()
