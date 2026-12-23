@@ -1,4 +1,4 @@
-param([int]$ApiPort = 3001, [int]$DbPort = 55432, [switch]$GenieAcceptance, [switch]$GenieOnly, [switch]$GenieRestart, [switch]$GenieFault, [switch]$GenieReceiptFault, [switch]$WebAcceptance, [switch]$WebFaultAcceptance, [switch]$OfficialEval, [switch]$AdversarialEval, [switch]$GenieHoldout, [switch]$FeatureAcceptance, [switch]$GroupAcceptance, [switch]$McpAppsAcceptance, [switch]$Phase8BGeneralization, [ValidateSet('development', 'unseen_holdout')][string[]]$Phase8BPartitions = @('development', 'unseen_holdout'), [string[]]$GenieHoldoutScenario, [string]$GenieHoldoutOutput = 'results/phase7-genie-holdout.json', [string]$CasesFile, [string]$Partition = 'all', [int[]]$OfficialCases)
+param([int]$ApiPort = 3001, [int]$DbPort = 55432, [switch]$GenieAcceptance, [switch]$GenieOnly, [switch]$GenieRestart, [switch]$GenieFault, [switch]$GenieReceiptFault, [switch]$WebAcceptance, [switch]$WebFaultAcceptance, [switch]$OfficialEval, [switch]$AdversarialEval, [switch]$GenieHoldout, [switch]$FeatureAcceptance, [switch]$GroupAcceptance, [switch]$McpAppsAcceptance, [switch]$Phase8BGeneralization, [switch]$CloudflareReleaseEval, [ValidateSet('development', 'unseen_holdout')][string[]]$Phase8BPartitions = @('development', 'unseen_holdout'), [string[]]$GenieHoldoutScenario, [string]$GenieHoldoutOutput = 'results/phase7-genie-holdout.json', [string]$CasesFile, [string]$Partition = 'all', [int[]]$OfficialCases)
 
 $ErrorActionPreference = 'Stop'
 $repo = Split-Path -Parent $PSScriptRoot
@@ -25,6 +25,7 @@ if ($GenieFault) { $env:GENIE_MODEL = 'nvidia/twiggy-unavailable-model-probe' }
 if ($WebFaultAcceptance) { $env:GENIE_MODEL = 'nvidia/twiggy-unavailable-model-probe'; $env:GENIE_BROWSER_PROVIDER_FAULT = '1' }
 if ($GenieReceiptFault) { $env:GENIE_TEST_MODE = '1'; $env:GENIE_TEST_CRASH_AFTER_MCP_PLACEMENT = '1' }
 if ($McpAppsAcceptance) { $env:GENIE_ALLOWED_ORIGINS = 'http://127.0.0.1:8080,http://localhost:8080' }
+if ($CloudflareReleaseEval) { $env:GENIE_PROVIDER = 'cloudflare'; $env:GENIE_MODEL = '@cf/openai/gpt-oss-120b'; $env:GENIE_FALLBACKS = '' }
 Remove-Item Env:DATABASE_URL -ErrorAction SilentlyContinue
 Remove-Item Env:TWIGGY_ENV -ErrorAction SilentlyContinue
 Push-Location $repo
@@ -60,7 +61,7 @@ try {
         @('scripts/mcp_acceptance.py',"http://127.0.0.1:$ApiPort"),
         @('scripts/mcp_security.py',"http://127.0.0.1:$ApiPort")
     )
-    if ($GenieOnly -and -not ($GenieAcceptance -or $GenieFault -or $GenieReceiptFault -or $WebAcceptance -or $WebFaultAcceptance -or $OfficialEval -or $AdversarialEval -or $GenieHoldout -or $FeatureAcceptance -or $GroupAcceptance -or $McpAppsAcceptance -or $Phase8BGeneralization)) { throw '-GenieOnly requires an acceptance mode' }
+    if ($GenieOnly -and -not ($GenieAcceptance -or $GenieFault -or $GenieReceiptFault -or $WebAcceptance -or $WebFaultAcceptance -or $OfficialEval -or $AdversarialEval -or $GenieHoldout -or $FeatureAcceptance -or $GroupAcceptance -or $McpAppsAcceptance -or $Phase8BGeneralization -or $CloudflareReleaseEval)) { throw '-GenieOnly requires an acceptance mode' }
     if ($GenieOnly) { $commands = @() }
     $env:TWIGGY_INFERENCE_BUDGET_DB_TEST = '1'
     foreach ($arguments in $commands) {
@@ -96,6 +97,11 @@ try {
             & $python scripts/phase8b_generalization.py --base "http://127.0.0.1:$ApiPort" --partition $partitionName --execute --output $evidencePath
             if ($LASTEXITCODE -ne 0) { throw "Phase 8B $partitionName evaluation runner failed" }
         }
+    }
+    if ($CloudflareReleaseEval) {
+        Write-Output 'RUN sanitized Cloudflare release evaluator through the isolated authenticated API'
+        & $python 'scripts/cloudflare_release_eval.py' '--base' "http://127.0.0.1:$ApiPort" '--case' 'simple_choice' '--case' 'constraints_and_allergy' '--case' 'quantity_followup' '--case' 'substitution' '--case' 'ambiguity' '--case' 'checkout_gate' '--case' 'fresh_read_only' '--case' 'fresh_hinglish'
+        if ($LASTEXITCODE -ne 0) { throw 'Sanitized Cloudflare release evaluator failed to run' }
     }
     if ($GenieAcceptance) {
         Write-Output 'RUN scripts/genie_acceptance.py'
@@ -232,5 +238,7 @@ try {
     Pop-Location
     Remove-Item Env:PGPASSWORD -ErrorAction SilentlyContinue
     Remove-Item Env:GENIE_MODEL -ErrorAction SilentlyContinue
+    Remove-Item Env:GENIE_PROVIDER -ErrorAction SilentlyContinue
+    Remove-Item Env:GENIE_FALLBACKS -ErrorAction SilentlyContinue
     Remove-Item Env:GENIE_BROWSER_PROVIDER_FAULT -ErrorAction SilentlyContinue
 }
