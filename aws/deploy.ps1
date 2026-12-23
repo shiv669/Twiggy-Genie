@@ -121,9 +121,9 @@ $common = @{PORT='8000';TWIGGY_ENV='production';PGSSLROOTCERT='/app/certs/rds-ap
 $masterEnv = $common.Clone()
 $masterEnv.DATABASE_URL = "postgresql://twiggyadmin:$master@${dbHost}:5432/twiggy"
 $masterEnv.TWIGGY_APP_PASSWORD = $appPassword
-$history = aws lightsail get-container-service-deployments --region $region --service-name $serviceName --output json | ConvertFrom-Json
+$history = aws lightsail get-container-service-deployments --region $region --service-name $serviceName --query 'deployments[].{version:version,state:state,publicEndpoint:publicEndpoint,containers:{api:containers.api.image,web:containers.web.image,bootstrap:containers.bootstrap.image}}' --output json | ConvertFrom-Json
 if ($LASTEXITCODE -ne 0) { throw 'Could not inspect Twiggy deployments' }
-$latest = @($history.deployments | Sort-Object version -Descending | Select-Object -First 1)[0]
+$latest = @($history | Sort-Object version -Descending | Select-Object -First 1)[0]
 $apiAlreadyPresent = $latest -and $latest.containers.api
 if (-not $apiAlreadyPresent) {
     if (-not $latest) {
@@ -156,12 +156,12 @@ $frontend = @{
     NODE_ENV='production'; PORT='3000'; GENIE_BACKEND_URL='http://localhost:8000';
     WEB_ORIGIN=$origin; MCP_CLIENT_ORIGINS=$clientOrigins
 }
-$history = aws lightsail get-container-service-deployments --region $region --service-name $serviceName --output json | ConvertFrom-Json
+$history = aws lightsail get-container-service-deployments --region $region --service-name $serviceName --query 'deployments[].{version:version,state:state,publicEndpoint:publicEndpoint,containers:{api:containers.api.image,web:containers.web.image,bootstrap:containers.bootstrap.image}}' --output json | ConvertFrom-Json
 if ($LASTEXITCODE -ne 0) { throw 'Could not inspect Twiggy deployments before update' }
-$previousDeployment = @($history.deployments | Where-Object { $_.state -eq 'ACTIVE' -and $_.publicEndpoint } | Sort-Object version -Descending | Select-Object -First 1)[0]
+$previousDeployment = @($history | Where-Object { $_.state -eq 'ACTIVE' -and $_.publicEndpoint } | Sort-Object version -Descending | Select-Object -First 1)[0]
 if ($apiAlreadyPresent -and -not $previousDeployment) { throw 'No active public deployment is available for rollback' }
-$webAlreadyPresent = $latest -and $latest.containers.web -and $latest.containers.web.image -eq $webImage
-if (-not $apiAlreadyPresent -or $latest.containers.api.image -ne $image -or -not $webAlreadyPresent) {
+$webAlreadyPresent = $latest -and $latest.containers.web -and $latest.containers.web -eq $webImage
+if (-not $apiAlreadyPresent -or $latest.containers.api -ne $image -or -not $webAlreadyPresent) {
     Invoke-LightsailJson 'create-container-service-deployment' @{
         serviceName=$serviceName;
         containers=@{
