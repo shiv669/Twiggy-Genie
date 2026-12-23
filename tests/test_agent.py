@@ -127,6 +127,19 @@ def test_broad_meal_choice_uses_catalogue_only_after_explicit_selection_policy()
     assert "add_to_cart" not in client.calls
 
 
+def test_recommendation_intent_explores_without_mutating_cart_or_previewing():
+    import asyncio
+
+    client = StubTools({"items": [], "restaurant": None, "revision": 0, "grand_total_rupees": 0})
+    ledger = new_ledger({"diet": "veg", "allergens": [], "city": "Pune", "budget": 500})
+    trace = Trace("structured", "recommendation")
+    result = asyncio.run(deterministic_execute(client, ledger,
+                         ConstraintUpdate(operation="other", selection_policy="choose_for_me"),
+                         "structured", trace))
+    assert result["ok"]
+    assert [name for name, _ in client.calls] == ["search_restaurants"]
+
+
 class FakeClient:
     def __init__(self):
         self.calls = []

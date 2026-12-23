@@ -1,5 +1,19 @@
 [
   {
+    "id": "recommendation-mutation-boundary",
+    "branch": "commerce-and-agent",
+    "hypothesis": "A recommendation or ambiguous selection request may be treated as authorization to mutate the cart.",
+    "status": "FIXING",
+    "evidence": ["evals/phase8a-recommendation-boundary.json", "twiggy/agent.py", "tests/test_agent.py"],
+    "affected_component": "structured executor operation routing",
+    "severity": "P1",
+    "estimated_effort": "30 minutes",
+    "dependencies": [],
+    "next_action": "Run a full official regression because the generic operation-other route now stays read-only.",
+    "regression_test": "An operation=other delegated recommendation calls search only and leaves the authoritative cart untouched; explicit operation=shop retains existing selection behavior.",
+    "commit": "pending"
+  },
+  {
     "id": "catalogue-basket-coverage",
     "branch": "dataset-semantics",
     "hypothesis": "City-specific low-budget multi-item gaps and duplicate-name variation may affect search and basket completeness.",

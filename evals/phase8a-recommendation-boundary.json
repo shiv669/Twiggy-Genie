@@ -1,0 +1,17 @@
+{
+  "classification": "development defect record",
+  "case": "Help me pick something for dinner.",
+  "profile": {"diet": "veg", "city": "Pune", "budget_rupees": 500},
+  "before_correction": {
+    "validated_operation": "other",
+    "selection_policy": "choose_for_me",
+    "cart_mutation": "D0723, Rs 286",
+    "pending_checkout_preview": true,
+    "order_placed": false,
+    "finding": "A recommendation request was treated as cart authorization."
+  },
+  "correction": "Operation other is read-only catalogue exploration; an explicit shopping operation remains required for add_to_cart.",
+  "unit_regression": "tests/test_agent.py::test_recommendation_intent_explores_without_mutating_cart_or_previewing",
+  "post_correction_status": "unit verified; full official regression pending",
+  "classification_note": "This is an agent intent boundary failure; backend enforcement did not fail and no order was placed."
+}

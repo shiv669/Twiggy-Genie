@@ -671,6 +671,8 @@ async def deterministic_execute(tools, ledger, intent, strategy, trace):
         return await tools.call("view_cart")
     if intent.operation == "explore":
         return await search_candidates(tools, ledger, limit=30)
+    if intent.operation == "other":
+        return await search_candidates(tools, ledger, limit=30)
     if intent.operation == "clear":
         return await tools.call("add_to_cart", {"action": "clear", "expected_revision": ledger.cart_revision} if ledger.cart_revision is not None else {"action": "clear"})
     if intent.operation in ("set_quantity", "remove", "replace"):
