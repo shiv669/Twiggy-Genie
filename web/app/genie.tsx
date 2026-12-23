@@ -1,7 +1,13 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type FormEvent } from "react";
 import type { Cart, Conversation, GenieEvent, Order, Profile, Review, TurnOutcome } from "@/lib/contracts";
+
+type Recognition = { lang: string; continuous: boolean; interimResults: boolean; onresult: ((event: { results: ArrayLike<ArrayLike<{ transcript: string }>> }) => void) | null; onerror: ((event: { error: string }) => void) | null; onend: (() => void) | null; start: () => void; stop: () => void };
+type RecognitionCtor = new () => Recognition;
+type Memory = { enabled: boolean; cold_start: boolean; source_order_count: number; source_window: string | null; frequent_dishes: { dish_id: string; name: string; orders: number; quantity: number }[]; preferred_restaurants: { id: string; name: string; orders: number }[]; preferred_cuisines: { name: string; orders: number }[]; typical_spend_rupees: number | null; typical_spice_level: string | null; scope: string; reset_at: string | null };
+const subscribeSpeech = () => () => undefined;
+const readSpeechCapabilities = () => { const target = window as Window & { SpeechRecognition?: RecognitionCtor; webkitSpeechRecognition?: RecognitionCtor }; return `${Boolean(target.SpeechRecognition || target.webkitSpeechRecognition)}:${Boolean(window.speechSynthesis && "SpeechSynthesisUtterance" in window)}`; };
 
 async function api<T>(route: string, options: RequestInit = {}): Promise<T> {
   const response = await fetch(route, { ...options, cache: "no-store", headers: {
@@ -37,8 +43,66 @@ export function GenieApp({ profile, onLogout, onProfileUpdate }: { profile: Prof
   const [cartOpen, setCartOpen] = useState(false);
   const [historyOpen, setHistoryOpen] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
+  const [memory, setMemory] = useState<Memory | null>(null);
+  const [memorySaving, setMemorySaving] = useState(false);
+  const [voiceState, setVoiceState] = useState<"ready" | "listening">("ready");
+  const [voiceLanguage, setVoiceLanguage] = useState("en-IN");
+  const [voiceNotice, setVoiceNotice] = useState("");
+  const [speaking, setSpeaking] = useState(false);
+  const [orderLive, setOrderLive] = useState(false);
+  const capabilities = useSyncExternalStore(subscribeSpeech, readSpeechCapabilities, () => "false:false");
+  const recognitionRef = useRef<Recognition | null>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
   const streamCursor = useRef(0);
+
+  useEffect(() => { void api<Memory>("/api/genie/preferences").then(setMemory).catch(() => undefined); }, []);
+
+  useEffect(() => {
+    const orderId = order?.order_id;
+    if (!orderId || ["DELIVERED", "CANCELLED"].includes(order.status)) return;
+    const controller = new AbortController(); let stopped = false; let cursor = "";
+    void (async () => {
+      for (let attempt = 0; attempt < 3 && !stopped; attempt++) {
+        try {
+          const response = await fetch(`/api/genie/orders/${orderId}/events`, { headers: cursor ? { "last-event-id": cursor } : {}, cache: "no-store", signal: controller.signal });
+          if (!response.ok || !response.body) break;
+          setOrderLive(true);
+          const reader = response.body.getReader(); const decoder = new TextDecoder(); let pending = "";
+          while (!stopped) {
+            const chunk = await reader.read(); if (chunk.done) break; pending += decoder.decode(chunk.value, { stream: true });
+            let boundary: number;
+            while ((boundary = pending.indexOf("\n\n")) >= 0) {
+              const frame = pending.slice(0, boundary); pending = pending.slice(boundary + 2);
+              const id = frame.match(/^id: (.+)$/m)?.[1]; const kind = frame.match(/^event: (.+)$/m)?.[1]; const data = frame.match(/^data: (.+)$/m)?.[1];
+              if (id) cursor = id;
+              if (kind !== "order_status" || !data) continue;
+              const update = JSON.parse(data) as { order_id: string; status: string; created_at: string; cancelled: boolean };
+              if (update.order_id !== orderId) continue;
+              setOrderLive(true);
+              setOrder(current => !current || current.order_id !== orderId || current.status === update.status ? current : { ...current, status: update.status, history: [...current.history, { status: update.status, at: update.created_at }] });
+              if (update.cancelled || update.status === "DELIVERED") { stopped = true; setOrderLive(false); }
+            }
+          }
+        } catch { setOrderLive(false); if (controller.signal.aborted) return; }
+        if (!stopped && attempt < 2) await new Promise(resolve => setTimeout(resolve, 800));
+      }
+    })();
+    return () => { stopped = true; setOrderLive(false); controller.abort(); };
+  }, [order?.order_id, order?.status]);
+
+  function beginVoice() {
+    const target = window as Window & { SpeechRecognition?: RecognitionCtor; webkitSpeechRecognition?: RecognitionCtor };
+    const Constructor = target.SpeechRecognition || target.webkitSpeechRecognition;
+    if (!Constructor) { setVoiceNotice("Speech recognition is unavailable in this browser. You can type your request."); return; }
+    try {
+      const recognizer = new Constructor(); recognizer.lang = voiceLanguage; recognizer.continuous = false; recognizer.interimResults = true;
+      recognizer.onresult = event => { const transcript = Array.from(event.results).map(result => result[0]?.transcript || "").join("").trim(); if (transcript) setText(transcript); };
+      recognizer.onerror = event => { setVoiceState("ready"); setVoiceNotice(event.error === "not-allowed" ? "Microphone access was denied. You can type instead." : "Speech recognition stopped. Review the transcript or try again."); };
+      recognizer.onend = () => { setVoiceState("ready"); recognitionRef.current = null; };
+      recognitionRef.current = recognizer; setVoiceNotice("Listening. Review the transcript before sending."); setVoiceState("listening"); recognizer.start();
+    } catch { setVoiceState("ready"); setVoiceNotice("Could not start the microphone. You can type instead."); }
+  }
+  function speak(content: string) { if (!window.speechSynthesis) return; window.speechSynthesis.cancel(); const utterance = new SpeechSynthesisUtterance(content); utterance.lang = /[\u0900-\u097f]/.test(content) ? "hi-IN" : "en-IN"; utterance.onend = () => setSpeaking(false); utterance.onerror = () => setSpeaking(false); setSpeaking(true); window.speechSynthesis.speak(utterance); }
 
   const refresh = useCallback(async (id: string) => {
     const [record, state, reviewState] = await Promise.all([
@@ -179,7 +243,7 @@ export function GenieApp({ profile, onLogout, onProfileUpdate }: { profile: Prof
   }
 
   if (busy) return <main className="app-loading"><span className="brand-mark">g</span><p>Opening your table…</p></main>;
-  return <main className="genie-shell">
+  return <main className={`genie-shell ${cartOpen ? "cart-sheet-open" : ""}`}>
     <header className="app-header">
       <div className="app-brand"><span className="brand-mark">g</span><div><strong>Twiggy Genie</strong><small>Good food, your way</small></div></div>
       <div className="header-actions"><button className="quiet-button" onClick={() => setHistoryOpen((open) => !open)} aria-expanded={historyOpen}>Conversations</button><button className="profile-chip" onClick={() => setProfileOpen((open) => !open)} aria-expanded={profileOpen}><span>{profile.name.slice(0,1).toUpperCase()}</span>{profile.name}<b>Profile</b></button></div>
@@ -194,7 +258,7 @@ export function GenieApp({ profile, onLogout, onProfileUpdate }: { profile: Prof
           {messages.length === 0 && <div className="starter"><span className="genie-avatar">g</span><div className="starter-copy"><strong>Hi {profile.name.split(" ")[0]}, I’m Genie.</strong><p>What are you craving today?</p></div><div className="suggestions">{["Something spicy and veg", "A filling lunch under ₹300", "Show me a Jain-friendly meal"].map((suggestion) => <button key={suggestion} onClick={() => { void sendMessage(undefined, suggestion); }}>{suggestion}<span>↗</span></button>)}</div></div>}
           {messages.map((message, index) => <div className={`message-row ${message.role}`} key={`${index}-${message.role}`}>
             {message.role === "assistant" && <span className="genie-avatar small">g</span>}
-            <div className="message-content"><div className="bubble">{message.content}</div>{message.picks?.length ? <div className="pick-list">{message.picks.map((pick) => <div className="pick" key={pick.dish_id}><div><strong>{pick.dish_name}</strong><small>{pick.eta_minutes} min delivery</small></div><b>{money(pick.price_rupees)}</b></div>)}</div> : null}</div>
+            <div className="message-content"><div className="bubble">{message.content}</div>{capabilities.endsWith(":true") && message.role === "assistant" && <button className="speak-button" type="button" onClick={() => speaking ? window.speechSynthesis.cancel() : speak(message.content)}>{speaking ? "Stop speaking" : "Listen"}</button>}{message.picks?.length ? <div className="pick-list">{message.picks.map((pick) => <div className="pick" key={pick.dish_id}><div><strong>{pick.dish_name}</strong><small>{pick.eta_minutes} min delivery</small></div><b>{money(pick.price_rupees)}</b></div>)}</div> : null}</div>
           </div>)}
           {sending && <div className="activity"><span className="activity-dot" />{events.at(-1)?.tool ? `${humanTool(events.at(-1)?.tool)}…` : "Finding a good fit…"}</div>}
         </div>
@@ -203,13 +267,16 @@ export function GenieApp({ profile, onLogout, onProfileUpdate }: { profile: Prof
         <div className="trace-wrap"><button className="trace-toggle" onClick={() => setTraceOpen((open) => !open)} aria-expanded={traceOpen}>{traceOpen ? "Hide" : "View"} Genie’s activity {events.length > 0 && <span>{events.filter((event) => event.code?.startsWith("tool_")).length} menu checks</span>}⌄</button>
           {traceOpen && <div className="trace-list">{events.filter((event) => event.code?.startsWith("tool_") || event.code === "selective_route").map((event) => <div key={event.sequence}><span className="trace-dot" /><strong>{event.code === "selective_route" ? "Planning" : humanTool(event.tool)}</strong><small>{event.outcome ?? (event.duration_seconds ? `${event.duration_seconds.toFixed(1)} sec` : "Working")}</small></div>)}</div>}
         </div>
-        <form id="message-form" className="composer" onSubmit={sendMessage}><textarea value={text} onChange={(event) => setText(event.target.value)} placeholder="Tell Genie what you’re craving…" rows={1} maxLength={1200} aria-label="Message Genie" disabled={sending} onKeyDown={(event) => { if (event.key === "Enter" && !event.shiftKey) { event.preventDefault(); event.currentTarget.form?.requestSubmit(); } }} /><button type="submit" disabled={sending || !text.trim()} aria-label="Send message">↑</button><small>Enter to send · Shift + Enter for a new line</small></form>
+        {voiceNotice && <div className="voice-notice" role="status">{voiceNotice}<button type="button" onClick={() => setVoiceNotice("")} aria-label="Dismiss voice message">x</button></div>}
+        <div className="voice-controls"><label><span>Speech language</span><select aria-label="Speech language" value={voiceLanguage} onChange={event => setVoiceLanguage(event.target.value)} disabled={voiceState === "listening"}><option value="en-IN">English</option><option value="hi-IN">&#x939;&#x93f;&#x928;&#x94d;&#x926;&#x940;</option></select></label><button className={voiceState === "listening" ? "listening" : ""} type="button" onClick={() => voiceState === "listening" ? recognitionRef.current?.stop() : beginVoice()} disabled={sending}>{voiceState === "listening" ? "Stop recording" : "Speak"}</button></div>
+        <form id="message-form" className="composer" onSubmit={sendMessage}><textarea value={text} onChange={(event) => setText(event.target.value)} placeholder="Tell Genie what you are craving..." rows={1} maxLength={1200} aria-label="Message Genie" disabled={sending} onKeyDown={(event) => { if (event.key === "Enter" && !event.shiftKey) { event.preventDefault(); event.currentTarget.form?.requestSubmit(); } }} /><button type="submit" disabled={sending || !text.trim()} aria-label="Send message">Send</button><small>Review the transcript before sending. Enter sends; Shift + Enter adds a line.</small></form>
       </section>
       <aside className={`cart-panel ${cartOpen ? "mobile-open" : ""}`} aria-label="Your cart">
         <div className="cart-heading"><div><p className="eyebrow">YOUR ORDER</p><h2>Cart <span>{cart?.items.length ?? 0}</span></h2></div><button className="mobile-close" onClick={() => setCartOpen(false)}>Close</button></div>
+        <section className="memory-panel" aria-label="Past order suggestions"><div><strong>Past order suggestions</strong><small>{memory?.cold_start ? "No confirmed orders to learn from yet" : `${memory?.source_order_count ?? 0} confirmed orders considered`}</small></div><button type="button" disabled={!memory || memorySaving} onClick={async () => { if (!memory) return; setMemorySaving(true); try { setMemory(await api<Memory>("/api/genie/preferences", { method: "PUT", body: JSON.stringify({ enabled: !memory.enabled }) })); } finally { setMemorySaving(false); } }}>{memory?.enabled ? "On" : "Off"}</button>{memory?.enabled && memory.source_order_count > 0 && <p>{memory.frequent_dishes[0]?.name ? `Often ordered: ${memory.frequent_dishes[0].name}. ` : ""}{memory.preferred_cuisines[0]?.name ? `Usually enjoys ${memory.preferred_cuisines[0].name}.` : "Suggestions still follow current restrictions."}</p>}{memory?.enabled && <button className="memory-reset" type="button" disabled={memorySaving} onClick={async () => { setMemorySaving(true); try { setMemory(await api<Memory>("/api/genie/preferences", { method: "PUT", body: JSON.stringify({ enabled: false, reset: true }) })); } finally { setMemorySaving(false); } }}>Forget past order suggestions</button>}</section>
         <CartContents cart={cart} onQuantity={setQuantity} />
         {review && <ReviewPanel review={review} stale={review.status === "requires_fresh_preview" || cart?.revision !== review.preview.cart_revision} onConfirm={() => void confirm(review.status === "awaiting_high_value_consent")} onRefresh={async () => { if (!conversation) return; await api(`/api/genie/conversations/${conversation.id}/review`, { method: "POST", body: "{}" }); await refresh(conversation.id); }} busy={sending} />}
-        {order && <OrderPanel order={order} onRefresh={async () => { const updated = await api<Order>(`/api/genie/orders/${order.order_id}`); setOrder(updated); }} onCancel={async () => { await api(`/api/genie/orders/${order.order_id}/cancel`, { method: "POST", body: "{}" }); const updated = await api<Order>(`/api/genie/orders/${order.order_id}`); setOrder(updated); }} />}
+        {order && <OrderPanel order={order} live={orderLive} onRefresh={async () => { const updated = await api<Order>(`/api/genie/orders/${order.order_id}`); setOrder(updated); }} onCancel={async () => { await api(`/api/genie/orders/${order.order_id}/cancel`, { method: "POST", body: "{}" }); const updated = await api<Order>(`/api/genie/orders/${order.order_id}`); setOrder(updated); }} />}
         {!review && !order && cart?.items.length ? <p className="cart-hint">Ask Genie to prepare a review when you’re ready. Nothing is ordered until you confirm.</p> : null}
         <p className="sim-note"><span>●</span> Simulated order · no restaurant is contacted</p>
       </aside>
@@ -233,10 +300,10 @@ function ReviewPanel({ review, stale, onConfirm, onRefresh, busy }: { review: Re
   </section>;
 }
 
-function OrderPanel({ order, onRefresh, onCancel }: { order: Order; onRefresh: () => void; onCancel: () => void }) {
+function OrderPanel({ order, live, onRefresh, onCancel }: { order: Order; live: boolean; onRefresh: () => void; onCancel: () => void }) {
   const stages = ["PLACED", "ACCEPTED", "PREPARING", "OUT_FOR_DELIVERY", "DELIVERED"];
   const current = stages.indexOf(order.status);
-  return <section className="order-box"><div className="order-top"><div><p className="eyebrow">YOUR ORDER</p><h3>{order.status === "DELIVERED" ? "Ready to enjoy" : "On its way"}</h3></div><span className="order-status">{order.status.replaceAll("_", " ")}</span></div><div className="timeline">{stages.map((stage, index) => <div className={`timeline-step ${index <= current ? "done" : ""} ${index === current ? "now" : ""}`} key={stage}><span /><small>{stage.replaceAll("_", " ")}</small></div>)}</div><div className="order-receipt">{order.items?.map((item) => <div key={item.dish_id}><span>{item.quantity} × {item.dish_name}</span><b>{money(item.line_total_rupees)}</b></div>)}<strong>Total <span>{money(order.total_rupees)}</span></strong></div><button className="refresh-order" onClick={onRefresh}>Refresh order status</button>{["PLACED", "ACCEPTED"].includes(order.status) && <button className="cancel-order" onClick={onCancel}>Cancel this order</button>}<small className="simulation-address">Delivery status is simulated.</small></section>;
+  return <section className="order-box"><div className="order-top"><div><p className="eyebrow">YOUR ORDER</p><h3>{order.status === "DELIVERED" ? "Ready to enjoy" : "On its way"}</h3></div><span className="order-status">{order.status.replaceAll("_", " ")}</span></div><p className={`order-live ${live ? "connected" : ""}`}><span />{live ? "Live status updates" : "Reconnecting to order updates"}</p><div className="timeline">{stages.map((stage, index) => <div className={`timeline-step ${index <= current ? "done" : ""} ${index === current ? "now" : ""}`} key={stage}><span /><small>{stage.replaceAll("_", " ")}</small></div>)}</div><div className="order-receipt">{order.items?.map((item) => <div key={item.dish_id}><span>{item.quantity} × {item.dish_name}</span><b>{money(item.line_total_rupees)}</b></div>)}<strong>Total <span>{money(order.total_rupees)}</span></strong></div><button className="refresh-order" onClick={onRefresh}>Refresh order status</button>{["PLACED", "ACCEPTED"].includes(order.status) && <button className="cancel-order" onClick={onCancel}>Cancel this order</button>}<small className="simulation-address">Delivery status is simulated.</small></section>;
 }
 
 function ProfileEditor({ profile, onClose, onSave, onLogout }: { profile: Profile; onClose: () => void; onSave: () => Promise<void>; onLogout: () => void }) {
