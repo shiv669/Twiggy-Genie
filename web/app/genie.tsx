@@ -43,6 +43,7 @@ export function GenieApp({ profile, onLogout, onProfileUpdate }: { profile: Prof
   const [cartOpen, setCartOpen] = useState(false);
   const [historyOpen, setHistoryOpen] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
+  const [groupOpen, setGroupOpen] = useState(false);
   const [memory, setMemory] = useState<Memory | null>(null);
   const [memorySaving, setMemorySaving] = useState(false);
   const [voiceState, setVoiceState] = useState<"ready" | "listening">("ready");
@@ -246,10 +247,11 @@ export function GenieApp({ profile, onLogout, onProfileUpdate }: { profile: Prof
   return <main className={`genie-shell ${cartOpen ? "cart-sheet-open" : ""}`}>
     <header className="app-header">
       <div className="app-brand"><span className="brand-mark">g</span><div><strong>Twiggy Genie</strong><small>Good food, your way</small></div></div>
-      <div className="header-actions"><button className="quiet-button" onClick={() => setHistoryOpen((open) => !open)} aria-expanded={historyOpen}>Conversations</button><button className="profile-chip" onClick={() => setProfileOpen((open) => !open)} aria-expanded={profileOpen}><span>{profile.name.slice(0,1).toUpperCase()}</span>{profile.name}<b>Profile</b></button></div>
+      <div className="header-actions"><button className="quiet-button" onClick={() => setHistoryOpen((open) => !open)} aria-expanded={historyOpen}>Conversations</button><button className="quiet-button group-open-button" onClick={() => setGroupOpen(true)}>Group order</button><button className="profile-chip" onClick={() => setProfileOpen((open) => !open)} aria-expanded={profileOpen}><span>{profile.name.slice(0,1).toUpperCase()}</span>{profile.name}<b>Profile</b></button></div>
     </header>
     {historyOpen && <ConversationHistory current={conversation?.id} onOpen={async (id) => { setBusy(true); setHistoryOpen(false); await refresh(id); setBusy(false); }} />}
     {profileOpen && <ProfileEditor profile={profile} onClose={() => setProfileOpen(false)} onSave={async () => { const next = await api<Profile>("/api/profile"); onProfileUpdate(next); setProfileOpen(false); }} onLogout={logout} />}
+    {groupOpen && <GroupCartPanel profile={profile} onClose={() => setGroupOpen(false)} />}
     <div className="workarea">
       <section className="chat-column" aria-label="Conversation with Genie">
         <div className="chat-heading"><p className="eyebrow">YOUR TABLE, YOUR CALL</p><h1>What sounds good?</h1><p>Tell me what you’re in the mood for, and I’ll find a meal that fits.</p></div>
@@ -304,6 +306,125 @@ function OrderPanel({ order, live, onRefresh, onCancel }: { order: Order; live: 
   const stages = ["PLACED", "ACCEPTED", "PREPARING", "OUT_FOR_DELIVERY", "DELIVERED"];
   const current = stages.indexOf(order.status);
   return <section className="order-box"><div className="order-top"><div><p className="eyebrow">YOUR ORDER</p><h3>{order.status === "DELIVERED" ? "Ready to enjoy" : "On its way"}</h3></div><span className="order-status">{order.status.replaceAll("_", " ")}</span></div><p className={`order-live ${live ? "connected" : ""}`}><span />{live ? "Live status updates" : "Reconnecting to order updates"}</p><div className="timeline">{stages.map((stage, index) => <div className={`timeline-step ${index <= current ? "done" : ""} ${index === current ? "now" : ""}`} key={stage}><span /><small>{stage.replaceAll("_", " ")}</small></div>)}</div><div className="order-receipt">{order.items?.map((item) => <div key={item.dish_id}><span>{item.quantity} × {item.dish_name}</span><b>{money(item.line_total_rupees)}</b></div>)}<strong>Total <span>{money(order.total_rupees)}</span></strong></div><button className="refresh-order" onClick={onRefresh}>Refresh order status</button>{["PLACED", "ACCEPTED"].includes(order.status) && <button className="cancel-order" onClick={onCancel}>Cancel this order</button>}<small className="simulation-address">Delivery status is simulated.</small></section>;
+}
+
+type GroupRecord = { group_id: string; city: string; budget_rupees: number | null; revision: number; role?: string };
+type GroupSnapshot = { group_id: string; revision: number; items: { dish_id: string; quantity: number; unit_price_rupees: number; line_total_rupees: number; restaurant_id: string; restaurant_name: string; selected_by_name: string }[]; grand_total_rupees: number; budget_rupees: number | null; checkout_available: false };
+type GroupDish = { restaurant: { name: string }; dish: { id: string; name: string; price_rupees: number }; eta_minutes: number };
+
+function GroupCartPanel({ profile, onClose }: { profile: Profile; onClose: () => void }) {
+  const [groups, setGroups] = useState<GroupRecord[]>([]);
+  const [selected, setSelected] = useState<GroupRecord | null>(null);
+  const [snapshot, setSnapshot] = useState<GroupSnapshot | null>(null);
+  const [candidates, setCandidates] = useState<GroupDish[]>([]);
+  const [invite, setInvite] = useState("");
+  const [joinCode, setJoinCode] = useState("");
+  const [search, setSearch] = useState("");
+  const [dishId, setDishId] = useState("");
+  const [quantity, setQuantity] = useState(1);
+  const [budget, setBudget] = useState(profile.default_budget == null ? "" : String(profile.default_budget));
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
+  const refreshGroups = useCallback(async () => {
+    const result = await api<{ items: GroupRecord[] }>("/api/groups");
+    setGroups(result.items);
+    return result.items;
+  }, []);
+  const openGroup = useCallback(async (group: GroupRecord) => {
+    setBusy(true); setError("");
+    try {
+      const state = await api<GroupSnapshot>("/api/groups/" + encodeURIComponent(group.group_id));
+      setSelected(group); setSnapshot(state); setInvite("");
+      if (state.items.length) {
+        const query = new URLSearchParams({ city: group.city, diet: "nonveg" });
+        const menu = await api<{ items: GroupDish[] }>("/api/restaurants/" + encodeURIComponent(state.items[0].restaurant_id) + "/menu?" + query);
+        setCandidates(menu.items);
+      } else setCandidates([]);
+    } catch { setError("This shared cart could not be opened. Refresh your list and try again."); }
+    finally { setBusy(false); }
+  }, []);
+  useEffect(() => { queueMicrotask(() => { void refreshGroups().catch(() => setError("Shared carts are temporarily unavailable.")); }); }, [refreshGroups]);
+  async function createGroup() {
+    setBusy(true); setError("");
+    try {
+      const group = await api<GroupRecord>("/api/groups", { method: "POST", body: JSON.stringify({ budget_rupees: budget ? Number(budget) : null }) });
+      group.role = "owner"; await refreshGroups(); await openGroup(group);
+    } catch { setError("Could not create the shared cart. Check the spending limit and try again."); }
+    finally { setBusy(false); }
+  }
+  async function createInvite() {
+    if (!selected) return; setBusy(true); setError("");
+    try {
+      const result = await api<{ token: string; expires_at: string }>("/api/groups/" + encodeURIComponent(selected.group_id) + "/invitations", { method: "POST", body: "{}" });
+      setInvite(result.token); setNotice("Invite expires " + new Date(result.expires_at).toLocaleString() + ".");
+    } catch { setError("Could not create an invite. Only the owner can invite people."); }
+    finally { setBusy(false); }
+  }
+  async function joinGroup(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault(); setBusy(true); setError("");
+    try {
+      const result = await api<{ group_id: string }>("/api/groups/join", { method: "POST", body: JSON.stringify({ token: joinCode.trim() }) });
+      const list = await refreshGroups(); const group = list.find(item => item.group_id === result.group_id);
+      if (!group) throw new Error("Joined group was not returned");
+      setJoinCode(""); await openGroup(group);
+    } catch { setError("That invite is unavailable or belongs to another city."); }
+    finally { setBusy(false); }
+  }
+  async function findDishes() {
+    const query = new URLSearchParams({ city: profile.city, diet: profile.diet });
+    if (profile.allergens.length) query.set("allergens", profile.allergens.join(","));
+    setBusy(true); setError("");
+    try {
+      const result = await api<{ count: number; items: GroupDish[] }>("/api/catalogue/search?" + query);
+      setCandidates(result.items.slice(0, 300)); setNotice(result.count + " eligible dishes available to explore.");
+    } catch { setError("Eligible dishes could not be loaded. The shared cart is unchanged."); }
+    finally { setBusy(false); }
+  }
+  async function addDish(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault(); if (!selected || !dishId) return; setBusy(true); setError(""); setNotice("");
+    try {
+      const state = await api<GroupSnapshot>("/api/groups/" + encodeURIComponent(selected.group_id) + "/items", { method: "POST", body: JSON.stringify({ action: "add", dish_id: dishId, quantity, expected_revision: snapshot?.revision }) });
+      setSnapshot(state); setSelected({ ...selected, revision: state.revision }); setDishId("");
+    } catch {
+      setError("That dish was not added. The current cart is unchanged.");
+      try { setSnapshot(await api<GroupSnapshot>("/api/groups/" + encodeURIComponent(selected.group_id))); } catch { /* Keep the last known cart visible. */ }
+    } finally { setBusy(false); }
+  }
+  async function clearMine() {
+    if (!selected || !snapshot) return; setBusy(true); setError("");
+    try {
+      const state = await api<GroupSnapshot>("/api/groups/" + encodeURIComponent(selected.group_id) + "/items", { method: "POST", body: JSON.stringify({ action: "clear_mine", expected_revision: snapshot.revision }) });
+      setSnapshot(state); setSelected({ ...selected, revision: state.revision });
+    } catch { setError("Your items were not removed. Refresh to see the latest shared cart."); }
+    finally { setBusy(false); }
+  }
+  async function leaveGroup() {
+    if (!selected) return; setBusy(true); setError("");
+    try { await api("/api/groups/" + encodeURIComponent(selected.group_id) + "/members/me", { method: "DELETE" }); setSelected(null); setSnapshot(null); await refreshGroups(); }
+    catch { setError("Could not leave this shared cart."); }
+    finally { setBusy(false); }
+  }
+  const filtered = candidates.filter(item => (item.dish.name + " " + item.restaurant.name).toLowerCase().includes(search.toLowerCase())).slice(0, 40);
+  return <div className="profile-backdrop group-backdrop" onMouseDown={event => { if (event.target === event.currentTarget) onClose(); }}><section className="group-dialog" role="dialog" aria-modal="true" aria-labelledby="group-title">
+    <header className="group-dialog-head"><div><p className="eyebrow">ORDER TOGETHER</p><h2 id="group-title">Shared cart</h2><p>Everyone can add their own dishes. Checkout is not available for group carts yet.</p></div><button type="button" onClick={onClose} aria-label="Close shared cart">×</button></header>
+    {error && <p className="group-error" role="alert">{error}</p>}{notice && <p className="group-notice" role="status">{notice}</p>}
+    {!selected ? <>
+      <form className="group-create" onSubmit={event => { event.preventDefault(); void createGroup(); }}><label>Shared spending limit (₹)<input type="number" min="0" max="100000" value={budget} onChange={event => setBudget(event.target.value)} placeholder="Use your usual budget" /></label><button type="submit" disabled={busy}>Create shared cart</button></form>
+      <form className="group-join" onSubmit={joinGroup}><label>Join with an invite code<input value={joinCode} onChange={event => setJoinCode(event.target.value)} minLength={32} maxLength={128} autoComplete="off" /></label><button type="submit" disabled={busy || joinCode.trim().length < 32}>Join</button></form>
+      <div className="group-list"><strong>Your shared carts</strong>{groups.map(group => <button type="button" key={group.group_id} onClick={() => void openGroup(group)} disabled={busy}>{group.city} · {group.role === "owner" ? "Owner" : "Member"}{group.budget_rupees == null ? "" : " · " + money(group.budget_rupees) + " limit"}</button>)}{!groups.length && <small>No shared carts yet.</small>}</div>
+    </> : <>
+      <div className="group-summary"><strong>{selected.city} shared cart</strong><span>Revision {snapshot?.revision ?? selected.revision}</span><p>{snapshot?.items.length ?? 0} dishes · {money(snapshot?.grand_total_rupees ?? 0)}{snapshot?.budget_rupees == null ? "" : " of " + money(snapshot.budget_rupees)}</p></div>
+      <div className="group-items">{snapshot?.items.map(item => <div key={item.selected_by_name + "-" + item.dish_id}><span><b>{candidates.find(candidate => candidate.dish.id === item.dish_id)?.dish.name ?? item.dish_id}</b><small>{item.quantity} × {money(item.unit_price_rupees)} · added by {item.selected_by_name}</small></span><strong>{money(item.line_total_rupees)}</strong></div>)}{!snapshot?.items.length && <small>The shared cart is empty.</small>}</div>
+      <button type="button" className="group-invite-button" disabled={busy || selected.role !== "owner"} onClick={() => void createInvite()}>{invite ? "Create another invite" : "Invite someone"}</button>
+      {invite && <div className="group-invite-code"><label>Share this one-time invite code<input readOnly value={invite} onFocus={event => event.currentTarget.select()} /></label><button type="button" onClick={() => { void navigator.clipboard?.writeText(invite); setNotice("Invite code copied."); }}>Copy</button></div>}
+      <form className="group-find" onSubmit={event => { event.preventDefault(); void findDishes(); }}><label>Find an eligible dish<input value={search} onChange={event => setSearch(event.target.value)} placeholder="Type a dish or restaurant name" /></label><button type="submit" disabled={busy}>Find</button></form>
+      {!!candidates.length && <form className="group-add" onSubmit={addDish}><label>Dish<select value={dishId} onChange={event => setDishId(event.target.value)} required><option value="">Choose a dish</option>{filtered.map(item => <option key={item.dish.id} value={item.dish.id}>{item.dish.name} · {item.restaurant.name} · {money(item.dish.price_rupees)} · {item.eta_minutes} min</option>)}</select></label><label>Qty<input type="number" min="1" max="20" value={quantity} onChange={event => setQuantity(Number(event.target.value))} /></label><button type="submit" disabled={busy || !dishId}>Add to shared cart</button></form>}
+      <p className="group-checkout-note">Group checkout is not available yet. Each member’s diet and allergen restrictions are checked when adding dishes.</p>
+      <button type="button" className="group-leave-button" disabled={busy || !snapshot?.items.length} onClick={() => void clearMine()}>Remove my dishes</button>{selected.role !== "owner" && <button type="button" className="group-leave-button" disabled={busy} onClick={() => void leaveGroup()}>Leave shared cart</button>}
+    </>}
+    {busy && <p className="group-busy" role="status">Updating shared cart…</p>}
+  </section></div>;
 }
 
 function ProfileEditor({ profile, onClose, onSave, onLogout }: { profile: Profile; onClose: () => void; onSave: () => Promise<void>; onLogout: () => void }) {
