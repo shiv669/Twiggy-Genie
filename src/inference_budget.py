@@ -23,6 +23,37 @@ def _bounded_setting(name, default, ceiling):
     return max(1, min(requested, ceiling))
 
 
+def _temporary_window_active(now):
+    value = os.getenv("GENIE_TEMPORARY_EVALUATION_BUDGET_UNTIL_UTC", "")
+    if not value:
+        return False
+    try:
+        expiry = datetime.fromisoformat(value.replace("Z", "+00:00"))
+        if expiry.tzinfo is None:
+            expiry = expiry.replace(tzinfo=timezone.utc)
+        moment = now or datetime.now(timezone.utc)
+        if moment.tzinfo is None:
+            moment = moment.replace(tzinfo=timezone.utc)
+        return moment.astimezone(timezone.utc) < expiry.astimezone(timezone.utc)
+    except (TypeError, ValueError):
+        return False
+
+
+def effective_daily_limits(now=None):
+    requests = _bounded_setting("GENIE_DAILY_REQUEST_BUDGET", "500", 100000)
+    tokens = _bounded_setting("GENIE_DAILY_TOKEN_BUDGET", "300000", 100000000)
+    neurons = _bounded_setting("GENIE_DAILY_NEURON_BUDGET", "8000", 8000)
+    gateway_microdollars = _bounded_setting(
+        "GENIE_DAILY_GATEWAY_MICRODOLLAR_BUDGET", "100000", 100000)
+    if _temporary_window_active(now):
+        tokens = _bounded_setting(
+            "GENIE_TEMPORARY_EVALUATION_TOKEN_BUDGET", str(tokens), 700000)
+        gateway_microdollars = _bounded_setting(
+            "GENIE_TEMPORARY_EVALUATION_GATEWAY_MICRODOLLAR_BUDGET",
+            str(gateway_microdollars), 160000)
+    return requests, tokens, neurons, gateway_microdollars
+
+
 def estimate_request_tokens(messages, options):
     """Conservative rough reservation; provider usage remains the measured record."""
     prompt_text = json.dumps({"messages": messages, "tools": options.get("tools", []),
@@ -84,11 +115,8 @@ def reserve_daily_capacity(provider, estimated_tokens, *, model=None,
                             estimated_cost_microdollars=None, now=None):
     """Reserve before each outbound model POST; reservations are never refunded."""
     day = (now or datetime.now(timezone.utc)).date()
-    request_limit = _bounded_setting("GENIE_DAILY_REQUEST_BUDGET", "500", 100000)
-    token_limit = _bounded_setting("GENIE_DAILY_TOKEN_BUDGET", "300000", 100000000)
-    neuron_limit = _bounded_setting("GENIE_DAILY_NEURON_BUDGET", "8000", 8000)
-    gateway_cost_limit = _bounded_setting(
-        "GENIE_DAILY_GATEWAY_MICRODOLLAR_BUDGET", "100000", 100000)
+    request_limit, token_limit, neuron_limit, gateway_cost_limit = effective_daily_limits(
+        now or datetime.now(timezone.utc))
     estimate = max(1, min(int(estimated_tokens), 100000))
     neurons = max(0, min(int(estimated_neurons), neuron_limit)) if provider == "cloudflare" else 0
     if provider == "vercel_gateway":

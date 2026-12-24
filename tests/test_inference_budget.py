@@ -106,6 +106,22 @@ def test_gateway_reservation_is_bounded_and_atomic(monkeypatch):
     assert connection.committed
 
 
+def test_temporary_evaluation_allowance_is_bounded_and_expires(monkeypatch):
+    monkeypatch.setenv("GENIE_DAILY_REQUEST_BUDGET", "500")
+    monkeypatch.setenv("GENIE_DAILY_TOKEN_BUDGET", "300000")
+    monkeypatch.setenv("GENIE_DAILY_GATEWAY_MICRODOLLAR_BUDGET", "100000")
+    monkeypatch.setenv("GENIE_TEMPORARY_EVALUATION_TOKEN_BUDGET", "700000")
+    monkeypatch.setenv("GENIE_TEMPORARY_EVALUATION_GATEWAY_MICRODOLLAR_BUDGET", "160000")
+    monkeypatch.setenv("GENIE_TEMPORARY_EVALUATION_BUDGET_UNTIL_UTC", "2026-12-25T00:00:00Z")
+    before = datetime(2026, 12, 24, 23, 59, tzinfo=timezone.utc)
+    after = datetime(2026, 12, 25, 0, 0, tzinfo=timezone.utc)
+    assert inference_budget.effective_daily_limits(before) == (500, 700000, 8000, 160000)
+    assert inference_budget.effective_daily_limits(after) == (500, 300000, 8000, 100000)
+    monkeypatch.setenv("GENIE_TEMPORARY_EVALUATION_TOKEN_BUDGET", "900000")
+    monkeypatch.setenv("GENIE_TEMPORARY_EVALUATION_GATEWAY_MICRODOLLAR_BUDGET", "900000")
+    assert inference_budget.effective_daily_limits(before) == (500, 700000, 8000, 160000)
+
+
 def test_budget_exhaustion_fails_closed(monkeypatch):
     connection = BudgetConnection(None)
     monkeypatch.setattr(inference_budget, "connect", lambda: connection)

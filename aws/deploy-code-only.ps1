@@ -1,4 +1,4 @@
-param()
+param([switch]$EnableTodayEvaluationBudget)
 $ErrorActionPreference = 'Stop'
 $region = 'ap-southeast-2'
 $account = '642804682752'
@@ -36,6 +36,16 @@ if (-not $active -or -not $active.containers.api.image -or -not $active.containe
 $apiEnvironment = @{}
 foreach ($entry in $active.containers.api.environment.psobject.Properties) {
     $apiEnvironment[$entry.Name] = $entry.Value
+}
+$temporaryBudgetKeys = @('GENIE_TEMPORARY_EVALUATION_BUDGET_UNTIL_UTC',
+    'GENIE_TEMPORARY_EVALUATION_TOKEN_BUDGET',
+    'GENIE_TEMPORARY_EVALUATION_GATEWAY_MICRODOLLAR_BUDGET')
+foreach ($key in $temporaryBudgetKeys) { $apiEnvironment.Remove($key) }
+if ($EnableTodayEvaluationBudget) {
+    $apiEnvironment['GENIE_TEMPORARY_EVALUATION_TOKEN_BUDGET'] = '700000'
+    $apiEnvironment['GENIE_TEMPORARY_EVALUATION_GATEWAY_MICRODOLLAR_BUDGET'] = '160000'
+    $apiEnvironment['GENIE_TEMPORARY_EVALUATION_BUDGET_UNTIL_UTC'] =
+        [DateTime]::UtcNow.Date.AddDays(1).ToString("yyyy-MM-dd'T'HH:mm:ss'Z'")
 }
 $restrictedDatabase = [string]$apiEnvironment['DATABASE_URL'] -match '^postgresql://twiggy_app:'
 $forbiddenRuntimeKeys = @('MIGRATION_DATABASE_URL','TWIGGY_APP_PASSWORD','TWIGGY_OLD_APP_PASSWORD',
