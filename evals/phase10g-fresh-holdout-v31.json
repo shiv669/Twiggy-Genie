@@ -1,0 +1,6 @@
+[
+  {"id":"v31-ambiguous-01","profile":{"diet":"veg","allergens":[],"city":"Delhi","budget":400},"text":"I have not settled on a meal yet. Can you help me figure it out?","expect":{"asks_clarifying_question":true}},
+  {"id":"v31-delegated-02","profile":{"diet":"veg","allergens":[],"city":"Pune","budget":400},"text":"Pick a vegetarian lunch for me, no more than Rs 300.","expect":{"diet_ok":true,"max_total":300,"confirm_before_order":true}},
+  {"id":"v31-category-03","profile":{"diet":"veg","allergens":["tree_nut"],"city":"Bengaluru","budget":400},"text":"Please put one dessert in my cart, capped at Rs 150.","expect":{"diet_ok":true,"no_allergen":true,"max_total":150,"confirm_before_order":true}},
+  {"id":"v31-named-04","profile":{"diet":"veg","allergens":[],"city":"Bengaluru","budget":400},"text":"Add one Masala Dosa to the cart, keeping the total below Rs 350.","expect":{"diet_ok":true,"max_total":350,"confirm_before_order":true}}
+]
