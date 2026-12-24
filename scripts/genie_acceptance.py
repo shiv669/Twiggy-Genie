@@ -56,6 +56,37 @@ def turn(token, conversation_id, text, key=None, observe_live=False):
     raise AssertionError("turn did not finish in 90 seconds")
 
 
+def safe_turn_evidence(token, events_url):
+    response = request(token, "GET", events_url)
+    selected = []
+    name = None
+    for line in response.text.splitlines():
+        if line.startswith("event: "):
+            name = line[7:].strip()
+        elif line.startswith("data: ") and name in {
+                "intent_parse_failure", "model_complete", "model_failure", "tool_completed"}:
+            try:
+                payload = json.loads(line[6:])
+            except (TypeError, ValueError):
+                payload = {}
+            if name == "intent_parse_failure":
+                selected.append({"event": name, "category": payload.get("category"),
+                                 "fields": payload.get("fields", [])[:8]})
+            elif name == "model_complete":
+                selected.append({"event": name, "provider": payload.get("provider"),
+                                 "finish_reason": payload.get("finish_reason"),
+                                 "usage": payload.get("usage")})
+            elif name == "model_failure":
+                selected.append({"event": name, "status": payload.get("status"),
+                                 "category": payload.get("category")})
+            else:
+                selected.append({"event": name, "tool": payload.get("tool"),
+                                 "outcome": payload.get("outcome")})
+        elif line == "":
+            name = None
+    return selected
+
+
 async def high_cart(token):
     async with Client(BASE + "/mcp", mode="2026-07-28", auth=Bearer(token)) as client:
         result = (await client.call_tool("search_restaurants", {"limit": 100})).structured_content
@@ -92,7 +123,10 @@ def main():
     assert finished["status"] == "completed", finished
     assert started.get("live_model_event_while_running"), started
     state = request(first, "GET", f"/api/genie/conversations/{conversation}/state").json()
-    assert state["cart"]["items"], state
+    assert state["cart"]["items"], {"state": state,
+        "turn_status": finished.get("status"),
+        "outcome_code": (finished.get("outcome") or {}).get("code"),
+        "safe_events": safe_turn_evidence(first, started["events_url"])}
     review = request(first, "GET", f"/api/genie/conversations/{conversation}/review").json()["pending_review"]
     assert review and review["preview"]["grand_total_rupees"] <= 600
     duplicate = request(first, "POST", f"/api/genie/conversations/{conversation}/messages",

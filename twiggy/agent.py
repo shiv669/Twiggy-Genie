@@ -691,7 +691,7 @@ def extract_intent(inference, model, trace, profile, ledger, text):
                 "quantity": language.quantity, "quantity_mode": language.quantity_mode,
                 "max_eta_minutes": language.max_eta_minutes, "allergens": list(language.allergens)}}, ensure_ascii=False)}]
     output_format = {"type": "json_object"}
-    if getattr(inference, "provider", None) == "cloudflare":
+    if getattr(inference, "provider", None) in ("cloudflare", "vercel_gateway"):
         output_format = {"type": "json_schema", "json_schema": {
             "name": "genie_intent", "strict": True, "schema": INTENT_SCHEMA}}
     answer = model_json(inference, model, trace, prompt, response_format=output_format)

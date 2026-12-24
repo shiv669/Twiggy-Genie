@@ -120,6 +120,31 @@ def test_missing_named_dish_never_falls_back_to_unrelated_delegated_candidate():
     assert not any(name == "add_to_cart" for name, _ in client.calls)
 
 
+def test_gateway_intent_extraction_requests_the_strict_constraint_schema():
+    from twiggy.agent import INTENT_SCHEMA
+
+    class Model:
+        provider = "vercel_gateway"
+
+        def __init__(self):
+            self.options = None
+
+        def complete(self, model, messages, **options):
+            self.options = options
+            return {"choices": [{"message": {"content": '{"operation":"explore"}',
+                                               "finish_reason": "stop"}}],
+                    "usage": {"prompt_tokens": 8, "completion_tokens": 4}}
+
+    model = Model()
+    intent = extract_intent(model, "nvidia/nemotron-3.5-super-vl", Trace("structured", "schema"),
+                            {"diet": "veg", "allergens": [], "city": "Pune", "budget": 500},
+                            new_ledger({"diet": "veg", "allergens": [], "city": "Pune", "budget": 500}),
+                            "Compare two vegetarian dishes.")
+    assert intent and intent.operation == "explore"
+    assert model.options["response_format"] == {"type": "json_schema", "json_schema": {
+        "name": "genie_intent", "strict": True, "schema": INTENT_SCHEMA}}
+
+
 def test_structured_execution_resolves_omitted_dish_from_bounded_catalogue_pages():
     import asyncio
 
