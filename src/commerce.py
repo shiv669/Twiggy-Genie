@@ -185,6 +185,16 @@ def cart_quantities(conn, cart_id):
     return {item['dish_id']:item['quantity'] for item in rows}
 
 
+def strict_cart_reduction(before, after):
+    """True only when an edit removes items or lowers quantities."""
+    if not after or not before:
+        return bool(before) and not after
+    if any(item_id not in before or count > before[item_id]
+           for item_id, count in after.items()):
+        return False
+    return sum(after.values()) < sum(before.values())
+
+
 def catalogue_for(conn, dish_ids, lock=False):
     if not dish_ids:
         return {}, {}
@@ -340,7 +350,16 @@ def mutate_cart(user_id, action, dish_id=None, quantity=None, old_dish_id=None, 
             raise CommerceError('INVALID_ACTION',400)
         chosen_limit = budget if budget is not None else cart['spending_limit']
         effective_limit = chosen_limit if chosen_limit is not None else profile['default_budget']
-        validate_items(conn,profile,proposed,effective_limit,True)
+        try:
+            validate_items(conn,profile,proposed,effective_limit,True)
+        except CommerceError as exc:
+            # An already-invalid cart must remain editable toward safety.
+            # A strictly smaller item/quantity set cannot add a new catalogue,
+            # restaurant, restriction, or budget violation; checkout still
+            # validates the complete snapshot and remains blocked meanwhile.
+            if (exc.status != 409 or action not in ('remove', 'clear', 'set') or
+                    not strict_cart_reduction(cart_quantities(conn,cart['id']), proposed)):
+                raise
         conn.execute('DELETE FROM cart_items WHERE cart_id=%s', (cart['id'],))
         for item_id, count in proposed.items():
             conn.execute('INSERT INTO cart_items(cart_id,dish_id,quantity) VALUES (%s,%s,%s)',

@@ -1,4 +1,5 @@
 from twiggy.language import normalize_request, normalize_user_text
+from domain import canonical_allergens
 
 
 def test_hinglish_and_devanagari_preserve_food_constraints():
@@ -58,6 +59,15 @@ def test_negation_is_not_removed_and_allergen_alias_is_canonicalized():
     assert "not" in value.text
     assert "less spicy" in value.text
     assert "do not" in normalize_user_text("Mat badlo meri allergy")
+
+
+def test_generic_and_coordinated_nut_exclusions_keep_both_catalogue_labels():
+    assert normalize_request("No nuts").allergens == ("peanut", "tree_nut")
+    assert normalize_request("No peanuts or tree nuts").allergens == ("peanut", "tree_nut")
+    assert normalize_request("No peanuts and tree nuts").allergens == ("peanut", "tree_nut")
+    assert normalize_request("No tree nuts").allergens == ("tree_nut",)
+    assert normalize_request("No peanuts").allergens == ("peanut",)
+    assert canonical_allergens(["nuts"]) == {"peanut", "tree_nut"}
 
 
 def test_profile_and_current_request_fields_are_only_proposals():

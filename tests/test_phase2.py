@@ -191,6 +191,45 @@ def test_cart_edits_budget_duplicates_and_rejected_mutations(client):
     assert client.get('/api/cart',headers=cheap).json()['revision']==2
 
 
+def test_invalid_cart_allows_only_progressive_item_removal(client):
+    owner = evaluation(client, diet='nonveg', budget=100000)
+    with connect() as conn:
+        pair = conn.execute(
+            "SELECT array_agg(d.id ORDER BY d.id) AS ids FROM restaurants r "
+            "JOIN dishes d ON d.restaurant_id=r.id WHERE r.city='Bengaluru' "
+            "AND r.is_open AND d.veg_type='nonveg' GROUP BY r.id "
+            "HAVING count(*)>=2 LIMIT 1").fetchone()['ids']
+    first, second = pair[:2]
+    assert add(client, owner, first).status_code == 200
+    assert add(client, owner, second).status_code == 200
+    assert client.patch('/api/profile', headers=owner, json={'diet':'veg'}).status_code == 200
+
+    stale = client.get('/api/cart', headers=owner).json()
+    assert stale['violations'] == ['DIET_CONFLICT'] and len(stale['items']) == 2
+    assert code(add(client, owner, first)) == 'DIET_CONFLICT'
+    removed = client.delete('/api/cart/items/' + first, headers=owner)
+    assert removed.status_code == 200, removed.text
+    assert [item['dish_id'] for item in removed.json()['items']] == [second]
+    assert removed.json()['violations'] == ['DIET_CONFLICT']
+    assert code(client.post('/api/orders/preview', headers=owner)) == 'DIET_CONFLICT'
+
+    emptied = client.delete('/api/cart/items/' + second, headers=owner)
+    assert emptied.status_code == 200 and emptied.json()['items'] == []
+    assert emptied.json()['violations'] == []
+
+
+def test_lowering_quantity_repairs_existing_budget_violation(client):
+    owner = evaluation(client, budget=500)
+    assert add(client, owner, 'D2701', quantity=2).status_code == 200
+    assert client.patch('/api/profile', headers=owner, json={'default_budget':100}).status_code == 200
+    stale = client.get('/api/cart', headers=owner).json()
+    assert stale['violations'] == ['BUDGET_EXCEEDED']
+    fixed = client.patch('/api/cart/items/D2701', headers=owner, json={'quantity':1})
+    assert fixed.status_code == 200, fixed.text
+    assert fixed.json()['grand_total_rupees'] == 92
+    assert fixed.json()['violations'] == []
+
+
 def test_preview_confirmations_and_profile_change(client):
     a = evaluation(client,budget=2000)
     b = evaluation(client,budget=2000)

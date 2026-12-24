@@ -193,23 +193,39 @@ def _extract_diet(text: str) -> str | None:
 
 
 def _extract_allergens(text: str) -> tuple[str, ...]:
-    exclusions = []
+    exclusions = set()
+    mentions = []
     for canonical, terms in _ALLERGENS.items():
         for term in terms:
             atom = re.escape(term).replace(r"\ ", r"\s+")
-            if re.search(rf"\b(?:no|without|not|free\s+of)\s+(?:any\s+)?{atom}\b", text):
-                exclusions.append(canonical)
-                break
-            if re.search(rf"\b{atom}\s+(?:is\s+)?(?:not|nahi|avoid)\b", text):
-                exclusions.append(canonical)
-                break
-            if re.search(rf"\b{atom}\s+(?:allergy|allergic|intolerance)\b", text):
-                exclusions.append(canonical)
-                break
-            if re.search(rf"\ballergic\s+to\s+{atom}\b", text):
-                exclusions.append(canonical)
-                break
-    return tuple(sorted(set(exclusions)))
+            mentions.extend((match.start(), match.end(), canonical, term)
+                            for match in re.finditer(rf"\b{atom}\b", text))
+    mentions.extend((match.start(), match.end(), "tree_nut", "nuts")
+                    for match in re.finditer(r"\b(?:nut|nuts)\b", text)
+                    if not re.search(r"\btree\s+$", text[:match.start()]))
+    mentions.sort()
+    prior_negated = False
+    prior_end = None
+    for start, end, canonical, term in mentions:
+        atom = re.escape(term).replace(r"\ ", r"\s+")
+        negative = bool(re.search(
+            r"\b(?:no|without|not|free\s+of)\s+(?:any\s+)?$",
+            text[:start]))
+        reverse = bool(re.search(
+            rf"\b{atom}\s+(?:is\s+)?(?:not|nahi|avoid)\b|"
+            rf"\b{atom}\s+(?:allergy|allergic|intolerance)\b|"
+            rf"\ballergic\s+to\s+{atom}\b",
+            text[max(0, start - 40):end + 40]))
+        connected = (prior_negated and prior_end is not None and
+                     re.fullmatch(r"\s*(?:(?:and|or)\s*)+", text[prior_end:start]))
+        if negative or reverse or connected:
+            if term in {"nut", "nuts"}:
+                exclusions.update(("peanut", "tree_nut"))
+            else:
+                exclusions.add(canonical)
+        prior_negated = negative or connected
+        prior_end = end
+    return tuple(sorted(exclusions))
 
 
 def _extract_absolute_spice(text: str) -> str | None:

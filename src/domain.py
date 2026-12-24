@@ -10,6 +10,9 @@ def canonical_allergens(items):
     result = set()
     for item in items:
         key = item.lower().strip().replace('-', '_').replace(' ', '_')
+        if key == 'nuts':
+            result.update(('peanut', 'tree_nut'))
+            continue
         key = ALIASES.get(key, key)
         if key not in KNOWN:
             raise ValueError(f'Unsupported allergen: {item}')
