@@ -42,8 +42,8 @@ $temporaryBudgetKeys = @('GENIE_TEMPORARY_EVALUATION_BUDGET_UNTIL_UTC',
     'GENIE_TEMPORARY_EVALUATION_GATEWAY_MICRODOLLAR_BUDGET')
 foreach ($key in $temporaryBudgetKeys) { $apiEnvironment.Remove($key) }
 if ($EnableTodayEvaluationBudget) {
-    $apiEnvironment['GENIE_TEMPORARY_EVALUATION_TOKEN_BUDGET'] = '700000'
-    $apiEnvironment['GENIE_TEMPORARY_EVALUATION_GATEWAY_MICRODOLLAR_BUDGET'] = '160000'
+    $apiEnvironment['GENIE_TEMPORARY_EVALUATION_TOKEN_BUDGET'] = '1000000'
+    $apiEnvironment['GENIE_TEMPORARY_EVALUATION_GATEWAY_MICRODOLLAR_BUDGET'] = '240000'
     $apiEnvironment['GENIE_TEMPORARY_EVALUATION_BUDGET_UNTIL_UTC'] =
         [DateTime]::UtcNow.Date.AddDays(1).ToString("yyyy-MM-dd'T'HH:mm:ss'Z'")
 }
