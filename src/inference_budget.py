@@ -40,6 +40,12 @@ _CLOUDFLARE_RATES = {
     "@cf/openai/gpt-oss-20b": (18182, 27273),
 }
 
+# Vercel AI Gateway forced route: Baseten. Rates are microdollars per
+# million tokens; the estimator uses serialized input bytes as an upper proxy.
+_GATEWAY_RATES_MICRODOLLARS = {
+    "nvidia/nemotron-3.5-super-vl": (200_000, 500_000),
+}
+
 
 def estimate_cloudflare_neurons(model, messages, options):
     """Reserve with published per-model rates and a conservative prompt estimate."""
@@ -55,34 +61,61 @@ def estimate_cloudflare_neurons(model, messages, options):
     return math.ceil((prompt * rates[0] + output * rates[1]) / 1_000_000)
 
 
+def estimate_gateway_cost_microdollars(provider, model, messages, options):
+    if provider != "vercel_gateway":
+        return 0
+    rates = _GATEWAY_RATES_MICRODOLLARS.get(model)
+    if rates is None:
+        raise InferenceBudgetExhausted("no Gateway price is configured for this model")
+    prompt_bytes = estimate_request_tokens(messages, {**options, "max_tokens": 1}) - 1
+    try:
+        output = int(options.get("max_tokens", options.get("max_completion_tokens", 450)))
+    except (TypeError, ValueError):
+        output = 450
+    output = max(1, min(output, 4096))
+    return math.ceil((prompt_bytes * rates[0] + output * rates[1]) / 1_000_000)
+
+
 def reserve_daily_capacity(provider, estimated_tokens, *, model=None,
-                            estimated_neurons=0, now=None):
+                            estimated_neurons=0,
+                            estimated_cost_microdollars=None, now=None):
     """Reserve before each outbound model POST; reservations are never refunded."""
     day = (now or datetime.now(timezone.utc)).date()
     request_limit = _bounded_setting("GENIE_DAILY_REQUEST_BUDGET", "500", 100000)
     token_limit = _bounded_setting("GENIE_DAILY_TOKEN_BUDGET", "300000", 100000000)
     neuron_limit = _bounded_setting("GENIE_DAILY_NEURON_BUDGET", "8000", 8000)
+    gateway_cost_limit = _bounded_setting(
+        "GENIE_DAILY_GATEWAY_MICRODOLLAR_BUDGET", "100000", 100000)
     estimate = max(1, min(int(estimated_tokens), 100000))
     neurons = max(0, min(int(estimated_neurons), neuron_limit)) if provider == "cloudflare" else 0
+    if provider == "vercel_gateway":
+        if estimated_cost_microdollars is None:
+            raise InferenceBudgetExhausted("Gateway cost estimate is required")
+        gateway_cost = max(1, min(int(estimated_cost_microdollars), 1000000))
+    else:
+        gateway_cost = 0
     with connect() as conn:
         row = conn.execute(
-            "INSERT INTO genie_inference_daily_budget(usage_day,request_count,estimated_tokens,estimated_neurons,provider_counts) "
-            "SELECT %s,1,%s,%s,jsonb_build_object(%s::text,1) "
-            "WHERE 1 <= %s AND %s <= %s AND %s <= %s "
+            "INSERT INTO genie_inference_daily_budget(usage_day,request_count,estimated_tokens,estimated_neurons,estimated_gateway_microdollars,provider_counts) "
+            "SELECT %s,1,%s,%s,%s,jsonb_build_object(%s::text,1) "
+            "WHERE 1 <= %s AND %s <= %s AND %s <= %s AND %s <= %s "
             "ON CONFLICT (usage_day) DO UPDATE SET "
             "request_count=genie_inference_daily_budget.request_count+1, "
             "estimated_tokens=genie_inference_daily_budget.estimated_tokens+EXCLUDED.estimated_tokens, "
             "estimated_neurons=genie_inference_daily_budget.estimated_neurons+EXCLUDED.estimated_neurons, "
+            "estimated_gateway_microdollars=genie_inference_daily_budget.estimated_gateway_microdollars+EXCLUDED.estimated_gateway_microdollars, "
             "provider_counts=jsonb_set(genie_inference_daily_budget.provider_counts, "
             "ARRAY[%s], to_jsonb(COALESCE((genie_inference_daily_budget.provider_counts->>%s)::integer,0)+1)), "
             "updated_at=now() "
             "WHERE genie_inference_daily_budget.request_count < %s "
             "AND genie_inference_daily_budget.estimated_tokens + EXCLUDED.estimated_tokens <= %s "
             "AND genie_inference_daily_budget.estimated_neurons + EXCLUDED.estimated_neurons <= %s "
+            "AND genie_inference_daily_budget.estimated_gateway_microdollars + EXCLUDED.estimated_gateway_microdollars <= %s "
             "RETURNING request_count",
-            (day, estimate, neurons, provider, request_limit, estimate, token_limit,
-             neurons, neuron_limit, provider, provider, request_limit, token_limit,
-             neuron_limit),
+            (day, estimate, neurons, gateway_cost, provider, request_limit, estimate, token_limit,
+             neurons, neuron_limit, gateway_cost, gateway_cost_limit,
+             provider, provider, request_limit, token_limit,
+             neuron_limit, gateway_cost_limit),
         ).fetchone()
         if not row:
             raise InferenceBudgetExhausted("daily inference capacity exhausted")

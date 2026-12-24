@@ -32,6 +32,7 @@ router = APIRouter(prefix="/api/genie", tags=["genie"])
 MCP_URL = os.getenv("GENIE_MCP_URL", "http://127.0.0.1:3001/mcp")
 MODEL = os.getenv("GENIE_MODEL", {
     "nvidia": "nvidia/nemotron-3.5-super-vl-120b-a12b",
+    "vercel_gateway": "nvidia/nemotron-3.5-super-vl",
     "groq": "openai/gpt-oss-120b",
     "gemini": "models/gemini-3.5-flash-lite",
     "openrouter": "prime-intellect/intellect-4:free",
@@ -423,11 +424,16 @@ def process_turn(user_id, token, conversation_id, turn_id, content):
             return error
         cause = underlying(exc)
         if os.getenv("GENIE_LOCAL_DEBUG") == "1":
-            frames = traceback.extract_tb(exc.__traceback__)
             Path("results").mkdir(exist_ok=True)
             with Path("results/genie-error.log").open("a", encoding="utf-8") as target:
-                target.write(f"{type(exc).__name__} " + " > ".join(
-                    f"{frame.name}:{frame.lineno}" for frame in frames) + "\n")
+                def record(error):
+                    frames = traceback.extract_tb(error.__traceback__)
+                    target.write(f"{type(error).__name__} " + " > ".join(
+                        f"{frame.name}:{frame.lineno}" for frame in frames) + "\n")
+                    if isinstance(error, ExceptionGroup):
+                        for nested in error.exceptions:
+                            record(nested)
+                record(exc)
         code = cause.code if isinstance(cause, CommerceError) else (
             "INFERENCE_DAILY_BUDGET_EXHAUSTED" if isinstance(cause, InferenceBudgetExhausted) else
             "PROVIDER_" + cause.category.upper() if isinstance(cause, InferenceFailure) else

@@ -202,6 +202,130 @@ def test_groq_stream_uses_groq_completion_parameters():
     assert json.loads(chunks[0])["choices"][0]["delta"]["content"] == "ok"
 
 
+def test_vercel_gateway_completion_pins_baseten_and_normalizes_reasoning(monkeypatch):
+    monkeypatch.setenv("GENIE_GATEWAY_REASONING_EFFORT", "none")
+    def respond(request):
+        body = json.loads(request.content)
+        assert request.url.path == "/v1/chat/completions"
+        assert body["model"] == "nvidia/nemotron-3.5-super-vl"
+        assert body["provider"] == {"only": ["baseten"]}
+        assert body["reasoning"] == {"enabled": False}
+        assert "reasoning_budget" not in body
+        assert body["response_format"]["type"] == "json_schema"
+        assert body["tools"][0]["function"]["name"] == "search_restaurants"
+        return httpx.Response(200, json={"choices": [{"message": {
+            "content": '{"action":"search"}', "tool_calls": [{"id": "call-1",
+            "type": "function", "function": {"name": "search_restaurants",
+            "arguments": '{"city":"Pune"}'}}]}, "finish_reason": "tool_calls"}],
+            "usage": {"prompt_tokens": 23, "completion_tokens": 9},
+            "provider": "baseten"})
+
+    client = InferenceClient("test-only", provider="vercel_gateway")
+    client.client.close()
+    client.client = httpx.Client(base_url="https://example.invalid/v1",
+                                 transport=httpx.MockTransport(respond))
+    answer = client.complete("nvidia/nemotron-3.5-super-vl", [
+        {"role": "user", "content": "find vegetarian food"}],
+        reasoning_budget=64,
+        response_format={"type": "json_schema", "json_schema": {"schema": {"type": "object"}}},
+        tools=[{"type": "function", "function": {"name": "search_restaurants"}}])
+    assert answer["provider"] == "baseten"
+    assert answer["usage"]["prompt_tokens"] == 23
+    assert answer["choices"][0]["message"]["tool_calls"][0]["function"]["name"] == "search_restaurants"
+
+
+def test_vercel_gateway_stream_keeps_baseten_filter():
+    def respond(request):
+        body = json.loads(request.content)
+        assert body["stream"] is True
+        assert body["provider"] == {"only": ["baseten"]}
+        assert body["reasoning"] == {"enabled": False}
+        assert "reasoning_budget" not in body
+        return httpx.Response(200, text='data: {"choices":[{"delta":{"content":"ok"}}]}\n\ndata: [DONE]\n')
+
+    client = InferenceClient("test-only", provider="vercel_gateway")
+    client.client.close()
+    client.client = httpx.Client(base_url="https://example.invalid/v1",
+        transport=httpx.MockTransport(respond))
+    chunks = list(client.stream("nvidia/nemotron-3.5-super-vl",
+        [{"role": "user", "content": "hello"}], max_tokens=32, reasoning_budget=64))
+    assert json.loads(chunks[0])["choices"][0]["delta"]["content"] == "ok"
+
+
+def test_configured_vercel_gateway_uses_only_server_key(monkeypatch):
+    from twiggy import inference
+
+    monkeypatch.setenv("GENIE_PROVIDER", "vercel_gateway")
+    monkeypatch.setenv("GENIE_MODEL", "nvidia/nemotron-3.5-super-vl")
+    monkeypatch.delenv("GENIE_FALLBACKS", raising=False)
+    keys = []
+    monkeypatch.setattr(inference, "local_credential", lambda name, path: keys.append(name) or "test-only")
+    router = inference.configured_client(path="unused")
+    provider, model, client = router.routes[0]
+    assert provider == "vercel_gateway" and model == "nvidia/nemotron-3.5-super-vl"
+    assert str(client.client.base_url) == "https://ai-gateway.vercel.sh/v1/"
+    assert keys == ["AI_GATEWAY_API_KEY"]
+    assert len(router.routes) == 1
+
+
+def test_vercel_gateway_reserves_estimated_cost_for_each_retry():
+    from inference_budget import estimate_gateway_cost_microdollars
+
+    attempts = []
+    reservations = []
+
+    def respond(request):
+        attempts.append(request)
+        if len(attempts) == 1:
+            return httpx.Response(429, headers={"Retry-After": "0"})
+        return httpx.Response(200, json={"choices": [{"message": {"content": "ok"}}],
+                                        "usage": {"prompt_tokens": 12, "completion_tokens": 2}})
+
+    client = InferenceClient("test-only", provider="vercel_gateway", retries=1,
+        request_gate=lambda provider, estimate, **kwargs:
+            reservations.append((provider, estimate, kwargs)))
+    client.client.close()
+    client.client = httpx.Client(base_url="https://example.invalid/v1",
+        transport=httpx.MockTransport(respond))
+    messages = [{"role": "user", "content": "read a short menu"}]
+    options = {"max_tokens": 40, "temperature": 0}
+    answer = client.complete("nvidia/nemotron-3.5-super-vl", messages, **options)
+    expected = estimate_gateway_cost_microdollars(
+        "vercel_gateway", "nvidia/nemotron-3.5-super-vl", messages, options)
+    assert answer["usage"]["prompt_tokens"] + answer["usage"]["completion_tokens"] == 14
+    assert len(attempts) == len(reservations) == 2
+    assert all(provider == "vercel_gateway" and args["model"] ==
+               "nvidia/nemotron-3.5-super-vl" and
+               args["estimated_cost_microdollars"] == expected
+               for provider, _, args in reservations)
+
+
+def test_vercel_gateway_stream_reserves_cost_before_http_post():
+    from inference_budget import estimate_gateway_cost_microdollars
+
+    sent = []
+    reservations = []
+
+    def respond(request):
+        sent.append(request)
+        return httpx.Response(200, text='data: {"choices":[{"delta":{"content":"ok"}}]}\n\ndata: [DONE]\n')
+
+    client = InferenceClient("test-only", provider="vercel_gateway", retries=0,
+        request_gate=lambda provider, estimate, **kwargs:
+            reservations.append((provider, estimate, kwargs)))
+    client.client.close()
+    client.client = httpx.Client(base_url="https://example.invalid/v1",
+        transport=httpx.MockTransport(respond))
+    messages = [{"role": "user", "content": "stream one short reply"}]
+    options = {"max_tokens": 40, "temperature": 0}
+    chunks = list(client.stream("nvidia/nemotron-3.5-super-vl", messages, **options))
+    expected = estimate_gateway_cost_microdollars(
+        "vercel_gateway", "nvidia/nemotron-3.5-super-vl", messages, options)
+    assert len(chunks) == 1 and len(sent) == len(reservations) == 1
+    assert reservations[0][0] == "vercel_gateway"
+    assert reservations[0][2]["estimated_cost_microdollars"] == expected
+
+
 def test_cloudflare_model_discovery_uses_account_catalog():
     def respond(request):
         assert request.method == "GET"

@@ -1,4 +1,4 @@
-"""Bounded HTTP inference clients for configured hosted providers."""
+﻿"""Bounded HTTP inference clients for configured hosted providers."""
 
 import json
 import os
@@ -12,6 +12,7 @@ import httpx
 
 PROVIDER_BASES = {
     "nvidia": "https://integrate.api.nvidia.com/v1",
+    "vercel_gateway": "https://ai-gateway.vercel.sh/v1",
     "groq": "https://api.groq.com/openai/v1",
     "gemini": "https://generativelanguage.googleapis.com/v1beta",
     "openrouter": "https://openrouter.ai/api/v1",
@@ -19,6 +20,7 @@ PROVIDER_BASES = {
 }
 PROVIDER_KEYS = {name: name.upper() + "_API" for name in PROVIDER_BASES}
 PROVIDER_KEYS["cloudflare"] = "CLOUDFLARE_API_TOKEN"
+PROVIDER_KEYS["vercel_gateway"] = "AI_GATEWAY_API_KEY"
 
 
 def local_credential(name="NVIDIA_API", path=Path(".env")):
@@ -71,12 +73,14 @@ class InferenceClient:
         budget_estimate = kwargs.pop("budget_estimate", 450)
         budget_model = kwargs.pop("budget_model", None)
         budget_neurons = kwargs.pop("budget_neurons", 0)
+        budget_cost = kwargs.pop("budget_cost_microdollars", None)
         attempt = 0
         while True:
             try:
                 if method.upper() == "POST" and self.request_gate is not None:
                     self.request_gate(self.provider, budget_estimate, model=budget_model,
-                                      estimated_neurons=budget_neurons)
+                                      estimated_neurons=budget_neurons,
+                                      estimated_cost_microdollars=budget_cost)
                 response = self.client.request(method, path, **kwargs)
             except (httpx.TimeoutException, httpx.TransportError):
                 if attempt >= self.retries:
@@ -145,10 +149,16 @@ class InferenceClient:
         if self.provider == "cloudflare":
             body.pop("reasoning_budget", None)
             body.setdefault("reasoning_effort", os.getenv("GENIE_REASONING_EFFORT", "low"))
+        if self.provider == "vercel_gateway":
+            body.pop("reasoning_budget", None)
+            body["reasoning"] = self._gateway_reasoning()
+            body["provider"] = {"only": ["baseten"]}
         neuron_estimate = self._cloudflare_neurons(model, messages, options)
+        cost_estimate = self._gateway_cost(model, messages, options)
         return self._send("POST", "/chat/completions", json=body,
                           budget_estimate=self._estimate(messages, options),
-                          budget_model=model, budget_neurons=neuron_estimate).json()
+                          budget_model=model, budget_neurons=neuron_estimate,
+                          budget_cost_microdollars=cost_estimate).json()
 
     @staticmethod
     def _cloudflare_messages(messages):
@@ -167,6 +177,17 @@ class InferenceClient:
             return 0
         from inference_budget import estimate_cloudflare_neurons
         return estimate_cloudflare_neurons(model, messages, options)
+
+    def _gateway_cost(self, model, messages, options):
+        if self.provider != "vercel_gateway":
+            return None
+        from inference_budget import estimate_gateway_cost_microdollars
+        return estimate_gateway_cost_microdollars(self.provider, model, messages, options)
+
+    @staticmethod
+    def _gateway_reasoning():
+        effort = os.getenv("GENIE_GATEWAY_REASONING_EFFORT", "none").strip().lower()
+        return {"enabled": False} if effort == "none" else {"effort": effort}
 
     def _gemini_complete(self, model, messages, options):
         request = self._gemini_body(messages, options)
@@ -261,7 +282,8 @@ class InferenceClient:
                 if self.request_gate is not None:
                     self.request_gate(self.provider, self._estimate(messages, options),
                                       model=model,
-                                      estimated_neurons=self._cloudflare_neurons(model, messages, options))
+                                      estimated_neurons=self._cloudflare_neurons(model, messages, options),
+                                      estimated_cost_microdollars=self._gateway_cost(model, messages, options))
                 with self.client.stream("POST", f"/{model}:streamGenerateContent?alt=sse", json=body) as response:
                     if response.status_code >= 400:
                         raise InferenceFailure(response.status_code, "stream")
@@ -291,9 +313,14 @@ class InferenceClient:
         if self.provider == "cloudflare":
             body.pop("reasoning_budget", None)
             body.setdefault("reasoning_effort", os.getenv("GENIE_REASONING_EFFORT", "low"))
+        if self.provider == "vercel_gateway":
+            body.pop("reasoning_budget", None)
+            body["reasoning"] = self._gateway_reasoning()
+            body["provider"] = {"only": ["baseten"]}
         if self.request_gate is not None:
             self.request_gate(self.provider, self._estimate(messages, options), model=model,
-                              estimated_neurons=self._cloudflare_neurons(model, messages, options))
+                              estimated_neurons=self._cloudflare_neurons(model, messages, options),
+                              estimated_cost_microdollars=self._gateway_cost(model, messages, options))
         with self.client.stream("POST", "/chat/completions", json=body) as response:
             if response.status_code >= 400:
                 raise InferenceFailure(response.status_code, "stream")

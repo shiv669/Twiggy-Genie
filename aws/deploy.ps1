@@ -1,4 +1,4 @@
-param(
+﻿param(
     [string]$ApprovalPhrase,
     [switch]$UpdateExisting
 )
@@ -170,10 +170,11 @@ $application.DATABASE_URL = "postgresql://twiggy_app:$appPassword@${dbHost}:5432
 $application.MIGRATION_DATABASE_URL = "postgresql://twiggyadmin:$master@${dbHost}:5432/twiggy"
 $application.TWIGGY_APP_PASSWORD = $appPassword
 $application.TWIGGY_OLD_APP_PASSWORD = $oldAppPassword
-$application.GENIE_PROVIDER = 'cloudflare'
-$application.GENIE_MODEL = '@cf/openai/gpt-oss-120b'
+$application.GENIE_PROVIDER = 'vercel_gateway'
+$application.GENIE_MODEL = 'nvidia/nemotron-3.5-super-vl'
 $application.GENIE_FALLBACKS = ''
-$application.GENIE_DAILY_NEURON_BUDGET = '8000'
+$application.GENIE_GATEWAY_REASONING_EFFORT = 'none'
+$application.GENIE_DAILY_GATEWAY_MICRODOLLAR_BUDGET = '100000'
 $dotEnvPath = Join-Path (Get-Location) '.env'
 if (-not (Test-Path -LiteralPath $dotEnvPath)) { throw 'Local provider environment file is missing' }
 function Read-DotEnvValue([string]$key) {
@@ -185,13 +186,12 @@ function Read-DotEnvValue([string]$key) {
     }
     return $value
 }
-$cloudflareAccount = Read-DotEnvValue 'CLOUDFLARE_ACCOUNT_ID'
-$cloudflareToken = Read-DotEnvValue 'CLOUDFLARE_API_TOKEN'
-if ($cloudflareAccount -notmatch '^[0-9a-fA-F]{32}$' -or $cloudflareToken.Length -lt 20) {
-    throw 'Cloudflare server credentials are missing or malformed in the local ignored environment file'
+$gatewayKey = Read-DotEnvValue 'AI_GATEWAY_API_KEY'
+if ($gatewayKey.Length -lt 20) {
+    throw 'Gateway server credential is missing or malformed in the local ignored environment file'
 }
-$application.CLOUDFLARE_ACCOUNT_ID = $cloudflareAccount
-$application.CLOUDFLARE_API_TOKEN = $cloudflareToken
+$application.AI_GATEWAY_API_KEY = $gatewayKey
+$gatewayKey = $null
 $application.MCP_ALLOWED_HOSTS = "localhost:8000,127.0.0.1:8000,$serviceName.service.local:8000"
 $origin = $publicUrl.TrimEnd('/')
 $clientOrigins = "$origin,http://localhost:6274,http://127.0.0.1:6274"

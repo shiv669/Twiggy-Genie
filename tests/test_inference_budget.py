@@ -23,6 +23,7 @@ class BudgetConnection:
     def execute(self, statement, parameters):
         assert "ON CONFLICT (usage_day) DO UPDATE" in statement
         assert "request_count < %s" in statement
+        assert "estimated_gateway_microdollars + EXCLUDED.estimated_gateway_microdollars" in statement
         self.parameters = parameters
         return self
 
@@ -55,6 +56,23 @@ def test_unknown_cloudflare_model_has_no_unbudgeted_path():
         inference_budget.estimate_cloudflare_neurons("unlisted-model", [], {})
 
 
+def test_gateway_estimate_uses_input_bytes_and_maximum_output():
+    messages = [{"role": "user", "content": "hi"}]
+    options = {"tools": [], "max_tokens": 450}
+    prompt_bytes = inference_budget.estimate_request_tokens(messages, {**options, "max_tokens": 1}) - 1
+    expected = (prompt_bytes * 200_000 + 450 * 500_000 + 999_999) // 1_000_000
+    assert inference_budget.estimate_gateway_cost_microdollars(
+        "vercel_gateway", "nvidia/nemotron-3.5-super-vl", messages, options) == expected
+
+
+def test_gateway_unknown_model_and_missing_reservation_fail_closed(monkeypatch):
+    with pytest.raises(inference_budget.InferenceBudgetExhausted):
+        inference_budget.estimate_gateway_cost_microdollars(
+            "vercel_gateway", "unlisted-model", [], {})
+    with pytest.raises(inference_budget.InferenceBudgetExhausted):
+        inference_budget.reserve_daily_capacity("vercel_gateway", 120)
+
+
 def test_daily_reservation_commits_provider_scoped_atomic_upsert(monkeypatch):
     connection = BudgetConnection({"request_count": 7})
     monkeypatch.setattr(inference_budget, "connect", lambda: connection)
@@ -63,9 +81,26 @@ def test_daily_reservation_commits_provider_scoped_atomic_upsert(monkeypatch):
     day = datetime(2026, 12, 23, tzinfo=timezone.utc)
     assert inference_budget.reserve_daily_capacity("cloudflare", 120, now=day) == 7
     assert connection.parameters[0] == day.date()
-    assert connection.parameters[3] == "cloudflare"
-    assert connection.parameters[4:7] == (40, 120, 10000)
-    assert connection.parameters[-3:] == (40, 10000, 8000)
+    assert connection.parameters[4] == "cloudflare"
+    assert connection.parameters[5:8] == (40, 120, 10000)
+    assert connection.parameters[-4:] == (40, 10000, 8000, 100000)
+    assert connection.committed
+
+
+def test_gateway_reservation_is_bounded_and_atomic(monkeypatch):
+    connection = BudgetConnection({"request_count": 3})
+    monkeypatch.setattr(inference_budget, "connect", lambda: connection)
+    monkeypatch.setenv("GENIE_DAILY_GATEWAY_MICRODOLLAR_BUDGET", "100000")
+    day = datetime(2026, 12, 23, tzinfo=timezone.utc)
+    result = inference_budget.reserve_daily_capacity(
+        "vercel_gateway", 120, model="nvidia/nemotron-3.5-super-vl",
+        estimated_cost_microdollars=425, now=day)
+    assert result == 3
+    assert connection.parameters[0] == day.date()
+    assert connection.parameters[3] == 425
+    assert connection.parameters[4] == "vercel_gateway"
+    assert connection.parameters[11] == 100000
+    assert connection.parameters[-1] == 100000
     assert connection.committed
 
 
