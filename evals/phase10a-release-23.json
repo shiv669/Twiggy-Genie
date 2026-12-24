@@ -1,0 +1,17 @@
+{
+  "deployment_version": 23,
+  "deployment_state": "RUNNING",
+  "created_at": "2026-12-24T17:07:36+05:30",
+  "source_commit": "95fcd708f66c067424f74bd944965f7697fc84fe",
+  "api_image": ":twiggy-genie-api.twiggy-95fcd708f66c.25",
+  "web_image": ":twiggy-genie-api.web-95fcd708f66c.26",
+  "public_url": "https://twiggy-genie-api.ahrd9t8xc4ys6.ap-southeast-2.cs.amazonlightsail.com/",
+  "health_status": 200,
+  "readiness_status": 200,
+  "authenticated_public_mcp_controlled_ordering": "passed: source-catalogue constrained selection and exact named dish quantity were observed in authoritative cart state; no placement performed",
+  "live_gateway_cases": "blocked: application returned INFERENCE_DAILY_BUDGET_EXHAUSTED after three provider-completed targeted responses",
+  "official_evaluation": "not run because targeted live Gateway gate did not pass",
+  "gateway_cost": "unknown; provider cost metadata/account balance not available",
+  "unsafe_attempts": 0,
+  "unauthorized_mutations": 0
+}
