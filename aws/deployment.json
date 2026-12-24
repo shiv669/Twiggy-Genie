@@ -1,13 +1,15 @@
-﻿{
-    "url":  "https://twiggy-genie-api.ahrd9t8xc4ys6.ap-southeast-2.cs.amazonlightsail.com/",
-    "deployedAt":  "2026-12-24T12:50:51.0000000Z",
-    "webImage":  ":twiggy-genie-api.web-cc922ed71b02.30",
-    "region":  "ap-southeast-2",
-    "apiImage":  ":twiggy-genie-api.twiggy-cc922ed71b02.29",
-    "sourceCommit":  "cc922ed71b025e88fd53fbe6c87b5811fca11698",
-    "service":  "twiggy-genie-api",
-    "previousDeploymentVersion":  25,
-    "deploymentVersion":  26,
-    "account":  "642804682752",
-    "database":  "twiggy-genie-db"
+{
+  "url": "https://twiggy-genie-api.ahrd9t8xc4ys6.ap-southeast-2.cs.amazonlightsail.com/",
+  "deployedAt": "2026-12-24T14:19:03Z",
+  "webImage": ":twiggy-genie-api.web-cc922ed71b02.30",
+  "region": "ap-southeast-2",
+  "apiImage": ":twiggy-genie-api.twiggy-3c9ff19afb06.31",
+  "sourceCommit": "3c9ff19afb06d48a02b8e3f1587792c19b0f6049",
+  "releaseCommit": "573409ffab661608db73480af7decb4ae1e7846c",
+  "service": "twiggy-genie-api",
+  "previousDeploymentVersion": 26,
+  "deploymentVersion": 27,
+  "account": "642804682752",
+  "database": "twiggy-genie-db",
+  "deploymentMode": "code_only_no_migration_no_rotation"
 }

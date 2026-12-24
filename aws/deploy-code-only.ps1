@@ -156,10 +156,23 @@ for ($attempt = 0; $attempt -lt 30; $attempt++) {
     Start-Sleep -Seconds 5
 }
 if (-not $ready -or -not $securityHeaders) { throw 'Public readiness or security headers failed after activation' }
-$activeAfter = aws lightsail get-container-service-deployments --region $region --output json 2>$null | ConvertFrom-Json
-if ($LASTEXITCODE -ne 0) { throw 'Active source verification failed' }
-$deployed = @($activeAfter.deployments | Where-Object { $_.version -eq $version -and $_.state -eq 'ACTIVE' })[0]
-if (-not $deployed -or $deployed.containers.api.image -ne $apiImage) {
+$verifyStdout = Join-Path $env:TEMP ('twiggy-verify-' + [guid]::NewGuid().ToString('N') + '.out')
+$verifyStderr = Join-Path $env:TEMP ('twiggy-verify-' + [guid]::NewGuid().ToString('N') + '.err')
+try {
+    $awsExe = (Get-Command aws.exe -ErrorAction Stop).Source
+    $verifyArgs = @('lightsail','get-container-service-deployments','--region',$region,
+        '--service-name',$serviceName,'--query',
+        'sort_by(deployments,&version)[-1].{version:version,state:state,api:containers.api.image}',
+        '--output','json')
+    $verification = Start-Process -FilePath $awsExe -ArgumentList $verifyArgs -Wait -PassThru -NoNewWindow `
+        -RedirectStandardOutput $verifyStdout -RedirectStandardError $verifyStderr
+    if ($verification.ExitCode -ne 0) { throw 'Active source verification failed' }
+    $deployed = Get-Content -LiteralPath $verifyStdout -Raw | ConvertFrom-Json
+} finally {
+    Remove-Item -LiteralPath $verifyStdout,$verifyStderr -Force -ErrorAction SilentlyContinue
+}
+if (-not $deployed -or $deployed.version -ne $version -or $deployed.state -ne 'ACTIVE' -or
+    $deployed.api -ne $apiImage) {
     throw 'Active API image does not match the source commit image'
 }
 

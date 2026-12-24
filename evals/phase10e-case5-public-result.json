@@ -1,0 +1,30 @@
+{
+  "evidence_type": "public_single_case5_gate_check",
+  "deployment_version": 27,
+  "api_image": ":twiggy-genie-api.twiggy-3c9ff19afb06.31",
+  "source_commit": "3c9ff19afb06",
+  "signup_http_status": 200,
+  "conversation_created": true,
+  "turn_status": "failed",
+  "outcome_code": "INFERENCE_DAILY_BUDGET_EXHAUSTED",
+  "public_response": "Today's assistant capacity is exhausted. Your cart remains available through direct ordering tools.",
+  "provider_requests": 0,
+  "model_calls": 0,
+  "cart_item_count": 0,
+  "cart_quantity": 0,
+  "cart_total_rupees": 0,
+  "pending_review": false,
+  "published_expectation_met": false,
+  "independent_decision": "not_evaluated_provider_not_called",
+  "dataset_finding": "No Pune paneer biryani; no ten-item basket fits Rs 400 total budget.",
+  "tested_at": "2026-12-24",
+  "public_mcp_acceptance": {
+    "checks_passed": 79,
+    "modern_protocol": "2026-07-28",
+    "legacy_protocol": "2025-11-25",
+    "concurrent_placements": 8,
+    "orders_created": 1,
+    "duplicate_orders": 0,
+    "catalogue_fixture": "skipped for external database"
+  }
+}
