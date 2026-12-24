@@ -293,7 +293,8 @@ def normalized_spice_relation(value):
 
 def specific_selection_request(intent, text):
     text = re.split(r"(?:^|\n)(?:User )?Turn \d+:\s*", text or "")[-1].casefold()
-    if re.search(r"\b(?:recommend|suggest|help me pick|show me|what options)\b", text):
+    if (re.search(r"\b(?:recommend|suggest|help me pick|show me|what options)\b", text)
+            and not explicit_purchase_action(text)):
         return False
     if re.search(r"\b(?:choose|pick|select|surprise)\b.{0,36}\b(?:for me|anything|something|a meal|food)\b|"
                  r"\b(?:surprise me|dealer.?s choice|you decide)\b|"
@@ -334,6 +335,34 @@ def catalogue_cuisine_labels():
     except (OSError, json.JSONDecodeError):
         return ()
     return tuple(sorted({row["cuisine"] for row in rows if isinstance(row.get("cuisine"), str)}))
+
+
+@lru_cache(maxsize=1)
+def catalogue_restaurants():
+    source = Path(__file__).resolve().parents[1] / "twiggy_genie_v1" / "restaurants.json"
+    try:
+        rows = json.loads(source.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return ()
+    return tuple((row.get("id"), row.get("name"), row.get("city")) for row in rows
+                 if all(isinstance(row.get(key), str) for key in ("id", "name", "city")))
+
+
+def explicit_restaurant_request(text):
+    latest = re.split(r"(?:^|\n)(?:User )?Turn \d+:\s*", text or "")[-1]
+    match = re.search(r"\b(?:order|buy|choose|pick|get|add)\b.{0,40}\b(?:from|at)\s+([^,;.!?]+)",
+                      latest, re.IGNORECASE)
+    return re.sub(r"\s+", " ", match.group(1)).strip() if match else None
+
+
+def resolve_catalogue_restaurant(name, city):
+    wanted = _category_key(name)
+    if not wanted:
+        return None
+    matches = [restaurant_id for restaurant_id, restaurant_name, restaurant_city in catalogue_restaurants()
+               if restaurant_city.casefold() == (city or "").casefold()
+               and _category_key(restaurant_name) == wanted]
+    return matches[0] if len(matches) == 1 else None
 
 
 @lru_cache(maxsize=1)
@@ -458,7 +487,8 @@ def dish_name_matches(preference, name):
 
 _CATALOGUE_MENTION_IGNORED = {"a", "an", "the", "and", "or", "to", "for", "me", "my", "i", "am", "in", "please", "find",
                "want", "get", "give", "show", "add", "place", "cart", "it", "one", "another", "exactly",
-               "something", "anything", "food", "meal", "dish", "item", "choose", "pick", "order",
+               "something", "anything", "whatever", "recommend", "recommendation", "recommendations",
+               "they", "from", "food", "meal", "dish", "item", "choose", "pick", "order",
                "under", "below", "within", "than", "rupee", "rupees", "rs", "budget", "spending", "limit",
                "cap", "veg", "vegetarian", "jain", "eggetarian", "nonveg", "peanut", "peanuts",
                "groundnut", "groundnuts", "without", "not", "no", "free", "of", "spicy", "hot",
@@ -954,6 +984,16 @@ async def deterministic_execute(tools, ledger, intent, strategy, trace, user_tex
     intent = _ground_requested_items(intent, user_text, trace)
     intent = _ground_category_intent(intent, ledger, user_text, trace)
     intent = _ground_dish_identity(intent, ledger, user_text, trace)
+    requested_restaurant = explicit_restaurant_request(user_text)
+    if requested_restaurant:
+        restaurant_id = resolve_catalogue_restaurant(requested_restaurant, ledger.value("city"))
+        if not restaurant_id:
+            return {"ok": False, "code": "NO_MATCHING_RESTAURANT", "cart_unchanged": True,
+                    "next_action": "ask_before_searching_other_restaurants", "data": {
+                        "requested_restaurant": requested_restaurant, "city": ledger.value("city"),
+                        "question": "I couldn't find that restaurant in the available catalogue. Should I look at other restaurants in your city?"}}
+        intent = intent.model_copy(update={"restaurant_preference": restaurant_id})
+        ledger.current["restaurant_preference"] = Fact(restaurant_id, "catalogue_match", "current_request", "hard")
     if explicitly_read_only(user_text):
         trace.event("read_only_execution_gate", operation=intent.operation)
         return await search_candidates(tools, ledger, limit=30)
@@ -1131,7 +1171,8 @@ async def deterministic_execute(tools, ledger, intent, strategy, trace, user_tex
     delegated_choice = (intent.selection_policy == "choose_for_me" and
                         not intent.dish_preference and not intent.requested_items)
     category_request = catalogue_category_for_request(intent.cuisine, user_text)
-    mention_mode = not wanted and bool(catalogue_request_terms(user_text)) and not category_request
+    mention_mode = (not wanted and bool(catalogue_request_terms(user_text)) and
+                    not category_request and not requested_restaurant)
     delegated_candidates = []
     eligible_candidates = []
     for page in range(30 if mention_mode else 5):

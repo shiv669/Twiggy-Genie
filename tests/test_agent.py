@@ -703,6 +703,31 @@ def test_ambiguous_explore_intent_does_not_treat_profile_echo_as_delegation():
     assert not any(name in {"search_restaurants", "add_to_cart"} for name, _ in tools.calls)
 
 
+def test_explicit_unavailable_restaurant_is_reported_without_cross_restaurant_selection():
+    import asyncio
+    from twiggy.agent import explicit_restaurant_request, resolve_catalogue_restaurant
+    name = "QA Unlisted Kitchen 7842"
+    text = f"Order from {name}, whatever they recommend."
+    assert explicit_restaurant_request(text) == name
+    assert resolve_catalogue_restaurant(name, "Bengaluru") is None
+    assert not catalogue_request_terms(text).intersection({"whatever", "recommend", "they", "from"})
+    tools = StubTools({"items": [], "restaurant": None, "revision": 0})
+    ledger = new_ledger({"diet": "nonveg", "allergens": ["peanut"],
+                         "city": "Bengaluru", "budget": 100000})
+    result = asyncio.run(deterministic_execute(
+        tools, ledger, ConstraintUpdate(operation="shop", selection_policy="choose_for_me"),
+        "structured", Trace("structured", "unavailable-restaurant"), text))
+    assert result["code"] == "NO_MATCHING_RESTAURANT"
+    assert result["cart_unchanged"]
+    assert not tools.calls
+
+
+def test_catalogue_restaurant_resolution_is_source_grounded():
+    from twiggy.agent import catalogue_restaurants, resolve_catalogue_restaurant
+    restaurant_id, name, city = catalogue_restaurants()[0]
+    assert resolve_catalogue_restaurant(name, city) == restaurant_id
+
+
 def test_model_clarification_cannot_override_unambiguous_quantity_followup():
     import asyncio
     from twiggy.agent import ConstraintUpdate
