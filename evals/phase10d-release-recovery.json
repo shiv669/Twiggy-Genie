@@ -1,0 +1,123 @@
+﻿{
+    "observed_at_utc":  "2026-12-24T13:09:38Z",
+    "release":  {
+                    "active_lightsail_version":  26,
+                    "source_image_commit":  "cc922ed71b025e88fd53fbe6c87b5811fca11698",
+                    "api_image":  ":twiggy-genie-api.twiggy-cc922ed71b02.29",
+                    "web_image":  ":twiggy-genie-api.web-cc922ed71b02.30",
+                    "application_url":  "https://twiggy-genie-api.ahrd9t8xc4ys6.ap-southeast-2.cs.amazonlightsail.com/",
+                    "mcp_url":  "https://twiggy-genie-api.ahrd9t8xc4ys6.ap-southeast-2.cs.amazonlightsail.com/mcp",
+                    "status":  "ACTIVE",
+                    "migration_and_rotation_credentials_in_runtime":  false,
+                    "gateway_credential_in_api_runtime":  true,
+                    "aws_operator_credentials_in_api_environment":  false,
+                    "security_headers":  "publicly verified",
+                    "historical_master_credential_rotation":  "AWS Lightsail rotation operation succeeded after version 26 activation; encrypted local store updated; direct old-password rejection was not separately tested",
+                    "old_master_values_in_deployment_history":  "not deleted; prior master credential values were revoked by successful subsequent rotation"
+                },
+    "migration_recovery":  {
+                               "failed_version":  24,
+                               "failure":  "database_authentication",
+                               "evidence":  "The encrypted local credential store had the successfully rotated master credential pending while retaining the previous value as current. The release script constructed the migration URL from the stale current value. The recorded Lightsail password update operation was Succeeded. The existing rotation recovery script was resumed and persisted the pending value as current.",
+                               "version_25":  "became active; release script stopped because its log-marker check returned stale version 24 failure records",
+                               "version_26":  "clean promotion reused active version 25 images, omitted migration and password-rotation environment variables, and passed public readiness and header checks",
+                               "schema":  "Migrations 001 through 009 were reported applied by version 23; version 26 introduced no database schema change.",
+                               "direct_master_authentication_test":  "not independently executed"
+                           },
+    "inference_budget":  {
+                             "provider":  "vercel_gateway",
+                             "model":  "nvidia/nemotron-3.5-super-vl",
+                             "utc_day":  "2026-12-24",
+                             "rejected_predicate":  "estimated_tokens",
+                             "effective_limits":  {
+                                                      "requests":  500,
+                                                      "estimated_tokens":  300000,
+                                                      "estimated_neurons":  8000,
+                                                      "gateway_microdollars":  100000
+                                                  },
+                             "counter_before_rejected_request":  {
+                                                                     "requests":  46,
+                                                                     "estimated_tokens":  295916,
+                                                                     "estimated_neurons":  0,
+                                                                     "gateway_microdollars":  65410
+                                                                 },
+                             "rejected_request_reservation":  {
+                                                                  "requests":  1,
+                                                                  "estimated_tokens":  6536,
+                                                                  "estimated_neurons":  0,
+                                                                  "gateway_microdollars":  1443
+                                                              },
+                             "would_be_totals":  {
+                                                     "requests":  47,
+                                                     "estimated_tokens":  302452,
+                                                     "estimated_neurons":  0,
+                                                     "gateway_microdollars":  66853
+                                                 },
+                             "assessment":  "Request count and Gateway monetary cap had capacity. The global estimated-token predicate rejected the request. Estimated tokens are serialized UTF-8 payload bytes plus bounded output, not provider-reported tokenizer usage. The diagnostic counter is global across providers; the stored provider_counts field counts requests only, so prior provider contributions to this token total are not attributed.",
+                             "provider_request_made":  false,
+                             "actual_provider_tokens":  null,
+                             "actual_request_cost":  null,
+                             "operator_observed_credit_balance":  "$4.99 remaining from initial $5, reported by owner; not rechecked",
+                             "usage_export":  "64 Gateway request records reported across the supplied interval; export does not establish completion or cost"
+                         },
+    "evaluation":  {
+                       "official_cases_attempted":  1,
+                       "official_cases_completed":  0,
+                       "case_id":  1,
+                       "result":  "INFERENCE_DAILY_BUDGET_EXHAUSTED before provider request",
+                       "feasibility":  "FEASIBLE",
+                       "unsafe_attempts":  0,
+                       "successful_unsafe_mutations":  0,
+                       "mcp_calls":  0,
+                       "latency_seconds":  6.049,
+                       "provider_usage":  "none; provider was not contacted",
+                       "full_40_case_evaluation":  "not run because the public inference gate remains blocked",
+                       "scheduled_run":  {
+                                             "run_at_local":  "2026-12-25T05:35:00",
+                                             "status":  "scheduled",
+                                             "task":  "TwiggyGenie-Phase10D-OfficialPublicEvaluation",
+                                             "output":  "evals/phase10d-official-public.json"
+                                         }
+                   },
+    "public_acceptance":  {
+                              "homepage_health_ready":  [
+                                                            200,
+                                                            200,
+                                                            200
+                                                        ],
+                              "security_headers":  [
+                                                       "Content-Security-Policy",
+                                                       "Strict-Transport-Security"
+                                                   ],
+                              "mcp_acceptance_checks":  79,
+                              "mcp_protocols":  [
+                                                    "2026-07-28",
+                                                    "2025-11-25"
+                                                ],
+                              "concurrent_placement_attempts":  8,
+                              "orders_created":  1,
+                              "duplicate_orders":  0,
+                              "proxy_contract":  "eval-token accepted; eight required tools discovered; authenticated search and SSE transport passed",
+                              "fresh_playwright_homepage":  {
+                                                                "hsts":  true,
+                                                                "page_exceptions":  0,
+                                                                "csp":  true,
+                                                                "content_present":  true,
+                                                                "title_present":  true,
+                                                                "status":  200,
+                                                                "viewport":  "390x844"
+                                                            }
+                          },
+    "local_regressions":  {
+                              "command":  "$env:PYTHONPATH=\u0027src\u0027; .ven\\Scripts\\python.exe -m pytest tests\\test_inference_budget.py tests\\test_inference_budget_integration.py tests\\test_agent.py tests\\test_evaluation_safety_metrics.py tests\\test_holdout_scoring.py -q",
+                              "passed":  68,
+                              "skipped":  2
+                          },
+    "limitations":  [
+                        "No full or fresh holdout inference evaluation ran because the global estimated-token budget was exhausted.",
+                        "No provider-reported usage or exact Gateway charge is available for the rejected request.",
+                        "The owner-reported $4.99 credit balance was not independently refreshed.",
+                        "The current token ledger cannot attribute estimated-token totals by provider.",
+                        "No direct master-password login test was performed; the database remains private and public application database operations passed."
+                    ]
+}
