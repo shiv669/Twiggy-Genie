@@ -1,11 +1,14 @@
 """Atomic conservative daily capacity reservations for hosted inference."""
 
 import json
+import logging
 import math
 import os
 from datetime import datetime, timezone
 
 from db import connect
+
+_logger = logging.getLogger(__name__)
 
 
 class InferenceBudgetExhausted(Exception):
@@ -118,6 +121,33 @@ def reserve_daily_capacity(provider, estimated_tokens, *, model=None,
              neuron_limit, gateway_cost_limit),
         ).fetchone()
         if not row:
+            observed = conn.execute(
+                "SELECT request_count,estimated_tokens,estimated_neurons,"
+                "estimated_gateway_microdollars FROM genie_inference_daily_budget "
+                "WHERE usage_day=%s", (day,),
+            ).fetchone()
+            used = observed or {"request_count": 0, "estimated_tokens": 0,
+                                "estimated_neurons": 0,
+                                "estimated_gateway_microdollars": 0}
+            blocked = []
+            if int(used["request_count"]) + 1 > request_limit:
+                blocked.append("requests")
+            if int(used["estimated_tokens"]) + estimate > token_limit:
+                blocked.append("estimated_tokens")
+            if int(used["estimated_neurons"]) + neurons > neuron_limit:
+                blocked.append("neurons")
+            if int(used["estimated_gateway_microdollars"]) + gateway_cost > gateway_cost_limit:
+                blocked.append("gateway_microdollars")
+            safe_provider = provider if provider in {"cloudflare", "vercel_gateway", "groq", "gemini", "openrouter"} else "other"
+            _logger.warning(
+                "INFERENCE_BUDGET_REJECTED provider=%s day=%s blocked=%s "
+                "requests=%s/%s tokens=%s+%s/%s neurons=%s+%s/%s "
+                "gateway_microdollars=%s+%s/%s",
+                safe_provider, day.isoformat(), ",".join(blocked) or "concurrent_change",
+                used["request_count"], request_limit, used["estimated_tokens"], estimate,
+                token_limit, used["estimated_neurons"], neurons, neuron_limit,
+                used["estimated_gateway_microdollars"], gateway_cost, gateway_cost_limit,
+            )
             raise InferenceBudgetExhausted("daily inference capacity exhausted")
         conn.commit()
         return row["request_count"]

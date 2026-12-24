@@ -21,9 +21,11 @@ class BudgetConnection:
         return False
 
     def execute(self, statement, parameters):
-        assert "ON CONFLICT (usage_day) DO UPDATE" in statement
-        assert "request_count < %s" in statement
-        assert "estimated_gateway_microdollars + EXCLUDED.estimated_gateway_microdollars" in statement
+        if "ON CONFLICT (usage_day) DO UPDATE" in statement:
+            assert "request_count < %s" in statement
+            assert "estimated_gateway_microdollars + EXCLUDED.estimated_gateway_microdollars" in statement
+        else:
+            assert "SELECT request_count,estimated_tokens,estimated_neurons" in statement
         self.parameters = parameters
         return self
 
@@ -109,6 +111,32 @@ def test_budget_exhaustion_fails_closed(monkeypatch):
     monkeypatch.setattr(inference_budget, "connect", lambda: connection)
     with pytest.raises(inference_budget.InferenceBudgetExhausted):
         inference_budget.reserve_daily_capacity("provider", 9)
+
+
+def test_rejection_log_names_only_the_exhausted_budget_dimensions(monkeypatch, caplog):
+    class RejectedConnection(BudgetConnection):
+        def __init__(self):
+            super().__init__(None)
+            self.reads = 0
+
+        def fetchone(self):
+            self.reads += 1
+            if self.reads == 1:
+                return None
+            return {"request_count": 12, "estimated_tokens": 299_900,
+                    "estimated_neurons": 0,
+                    "estimated_gateway_microdollars": 99_900}
+
+    monkeypatch.setattr(inference_budget, "connect", lambda: RejectedConnection())
+    monkeypatch.setenv("GENIE_DAILY_REQUEST_BUDGET", "500")
+    monkeypatch.setenv("GENIE_DAILY_TOKEN_BUDGET", "300000")
+    monkeypatch.setenv("GENIE_DAILY_GATEWAY_MICRODOLLAR_BUDGET", "100000")
+    with pytest.raises(inference_budget.InferenceBudgetExhausted):
+        inference_budget.reserve_daily_capacity(
+            "vercel_gateway", 200, estimated_cost_microdollars=200)
+    assert "blocked=estimated_tokens,gateway_microdollars" in caplog.text
+    assert "tokens=299900+200/300000" in caplog.text
+    assert "gateway_microdollars=99900+200/100000" in caplog.text
 
 
 def test_provider_retries_reserve_each_actual_post_before_sending():
