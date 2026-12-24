@@ -1,0 +1,112 @@
+{
+  "observed_at_utc": "2026-12-24T12:21:29Z",
+  "scope": "public security checks and inference availability gate",
+  "deployment": {
+    "active_version": 23,
+    "active_source_commit": "95fcd708f66c067424f74bd944965f7697fc84fe",
+    "attempted_version": 24,
+    "attempted_source_commit": "899f316bd1cf",
+    "attempted_state": "FAILED",
+    "public_url": "https://twiggy-genie-api.ahrd9t8xc4ys6.ap-southeast-2.cs.amazonlightsail.com/",
+    "public_home_health_readiness_status": [200, 200, 200]
+  },
+  "inference_gate": {
+    "provider": "Vercel AI Gateway",
+    "model": "nvidia/nemotron-3.5-super-vl",
+    "authenticated_probe": "INFERENCE_DAILY_BUDGET_EXHAUSTED",
+    "model_started_events": 1,
+    "provider_completed_responses": 0,
+    "provider_reported_tokens": null,
+    "provider_cost": null,
+    "mcp_calls": 0,
+    "cart_item_count_after_probe": 0,
+    "production_budget_counters": "UNAVAILABLE_FROM_THIS_HOST",
+    "blocking_budget_predicate": "UNKNOWN",
+    "limits": {
+      "request_limit_source_default": 500,
+      "estimated_token_limit_source_default": 300000,
+      "cloudflare_neuron_limit_source_default": 8000,
+      "gateway_limit_in_deployment_script_microdollars": 100000
+    },
+    "limits_note": "These are code/deployment configuration values; active database counters and any runtime overrides were not read."
+  },
+  "public_security_checks": {
+    "playwright_fresh_context": {
+      "viewport": "390x844",
+      "homepage_status": 200,
+      "page_title_verified": true,
+      "configured_secret_value_matches": 0,
+      "generic_credential_pattern_matches": 0,
+      "response_and_asset_bodies_scanned": 24
+    },
+    "synthetic_bundle_canary": {
+      "production_build": "passed",
+      "client_and_public_files_scanned": 12,
+      "matches": 0
+    },
+    "credential_inventory": {
+      "public_web_container_provider_or_database_secret_env_names": 0,
+      "public_api_container_aws_operator_credential_env_names": 0,
+      "scope": "filtered environment-variable names only; values were not read or emitted"
+    },
+    "session_and_csrf": {
+      "signup_status": 200,
+      "http_only_cookie": true,
+      "secure_cookie": true,
+      "same_site_strict": true,
+      "unauthenticated_conversation_read": 401,
+      "state_change_without_origin": 403,
+      "state_change_with_origin": 200
+    },
+    "cross_user_conversation": {
+      "user_a_and_user_b_created": true,
+      "user_a_conversation_created": 200,
+      "user_b_read": 404,
+      "user_b_message_write": 404,
+      "user_b_confirmation_attempt": 404
+    },
+    "mcp": {
+      "acceptance_checks": 79,
+      "protocols": ["2026-07-28", "2025-11-25"],
+      "concurrent_placement_attempts": 8,
+      "orders_created_from_authorization": 1,
+      "duplicate_orders": 0,
+      "external_client": "official MCP SDK"
+    },
+    "database_boundary": {
+      "lightsail_database_state": "available",
+      "publicly_accessible": false,
+      "engine": "PostgreSQL 16.16",
+      "tls_source_configuration": "verify-full with the bundled RDS root certificate"
+    },
+    "git_history_pattern_scan": {
+      "tool": "sanitized exporter custom secret-pattern scan",
+      "reachable_history_hits": 0,
+      "scanner_limit": "not a substitute for a dedicated comprehensive secret scanner"
+    },
+    "transcript_sanitizer": {
+      "synthetic_secret_cases": 4,
+      "all_redacted": true,
+      "tool_payload_excluded": true,
+      "logs_known_pattern_redactions": 0,
+      "logs_exact_configured_secret_matches": 0
+    }
+  },
+  "verification": {
+    "python": {
+      "command": "python -m pytest tests/test_evaluation_safety_metrics.py tests/test_holdout_scoring.py tests/test_inference_budget.py tests/test_agent.py tests/test_phase8a_generalization_cases.py -q",
+      "passed": 70
+    },
+    "frontend_typecheck": "passed",
+    "frontend_proxy_contract": "passed",
+    "frontend_production_build": "passed",
+    "new_headers_publicly_active": false
+  },
+  "limitations": [
+    "The private production budget row could not be queried from this workspace; the exact rejecting predicate and current counters remain unknown.",
+    "No official or frozen holdout inference evaluation was run because the targeted live inference gate failed before the provider request.",
+    "Lightsail version 24 is FAILED. The deployment-log API returned no version-24 container log events, so the underlying platform failure reason was unavailable.",
+    "No dedicated gitleaks or equivalent scanner was available; the reachable-history check used the exporter’s custom patterns.",
+    "Runtime database role grants and image-layer contents were not independently inspected."
+  ]
+}
