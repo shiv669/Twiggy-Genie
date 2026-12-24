@@ -141,5 +141,19 @@
     "tests_passed": 95,
     "tests_skipped": 0,
     "scope": "inference budget, language, agent, Genie, group and inference tests; run after temporary-budget implementation and before v28 deployment"
+  },
+  "repository": {
+    "url": "https://github.com/shiv669/Twiggy-Genie",
+    "visibility": "public",
+    "created_at_utc": "2026-12-22T17:43:21Z",
+    "default_branch": "main",
+    "distinct_author_dates_ist": [
+      "2026-12-21",
+      "2026-12-22",
+      "2026-12-23",
+      "2026-12-24"
+    ],
+    "required_distinct_days": 5,
+    "status": "one genuine day short as of this checkpoint"
   }
 }
