@@ -10,6 +10,8 @@ import re
 import time
 import uuid
 from dataclasses import asdict, dataclass, field
+from functools import lru_cache
+from pathlib import Path
 from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
@@ -293,10 +295,14 @@ def specific_selection_request(intent, text):
     text = re.split(r"(?:^|\n)(?:User )?Turn \d+:\s*", text or "")[-1].casefold()
     if re.search(r"\b(?:recommend|suggest|help me pick|show me|what options)\b", text):
         return False
-    if intent.dish_preference or intent.requested_items:
+    if re.search(r"\b(?:choose|pick|select|surprise)\b.{0,36}\b(?:for me|anything|something|a meal|food)\b|"
+                 r"\b(?:surprise me|dealer.?s choice|you decide)\b|"
+                 r"\b(?:my usual|same as (?:last time|before)|repeat (?:that|my order))\b", text):
         return True
+    facts = normalize_request(text)
     return bool(
         catalogue_request_terms(text)
+        or catalogue_cuisine_in_text(text)
         or (intent.cuisine and intent.cuisine.casefold() in text)
         or (intent.budget is not None and re.search(r"(?:₹|rs\.?\s*|rupees?\s*)\s*\d|\b(?:under|below|less than|budget)\s*\d", text))
         or (intent.diet and re.search(r"\b(?:vegetarian|vegan|jain|eggetarian|non[- ]?veg)\b", text))
@@ -304,6 +310,10 @@ def specific_selection_request(intent, text):
         or (intent.max_eta_minutes is not None and re.search(r"\b\d+\s*(?:minutes?|mins?)\b", text))
         or ((intent.max_spice is not None or intent.spice_preference) and
             re.search(r"\b(?:spicy|spice|mild|hot|less spicy|more spicy)\b", text))
+        or re.search(r"\b(?:vegetarian|vegan|jain|eggetarian|non[- ]?veg)\b", text)
+        or re.search(r"\b(?:breakfast|lunch|dinner|snack|dessert)\b", text)
+        or facts.diet is not None or facts.budget_rupees is not None or bool(facts.allergens)
+        or facts.max_eta_minutes is not None or facts.spice_preference is not None
     )
 
 
@@ -311,6 +321,47 @@ def asks_for_recommendations(text):
     text = re.split(r"(?:^|\n)(?:User )?Turn \d+:\s*", text or "")[-1]
     return bool(re.search(r"\b(?:recommend|suggest|help me pick|show me|what options|browse|explore)\b",
                           text.casefold()))
+
+
+@lru_cache(maxsize=1)
+def catalogue_cuisine_labels():
+    source = Path(__file__).resolve().parents[1] / "twiggy_genie_v1" / "restaurants.json"
+    try:
+        rows = json.loads(source.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return ()
+    return tuple(sorted({row["cuisine"] for row in rows if isinstance(row.get("cuisine"), str)}))
+
+
+def _category_key(value):
+    terms = [_catalogue_term_form(word) for word in re.findall(r"[a-z]+", (value or "").casefold())]
+    return " ".join(terms)
+
+
+def catalogue_category_for_request(preference, raw_text):
+    requested = _category_key(preference)
+    raw_key = _category_key(normalize_request(raw_text).text)
+    if not requested or not re.search(r"\b" + re.escape(requested) + r"\b", raw_key):
+        return None
+    return next((label for label in catalogue_cuisine_labels()
+                 if _category_key(label) == requested), None)
+
+
+def catalogue_cuisine_in_text(raw_text):
+    raw_key = _category_key(normalize_request(raw_text).text)
+    return next((label for label in catalogue_cuisine_labels()
+                 if re.search(r"\b" + re.escape(_category_key(label)) + r"\b", raw_key)), None)
+
+
+def _ground_category_intent(intent, ledger, raw_text, trace):
+    label = catalogue_category_for_request(intent.dish_preference, raw_text)
+    if not label:
+        return intent
+    trace.event("catalogue_category_resolved", category=label, source="restaurant_cuisine")
+    ledger.current.pop("dish_preference", None)
+    ledger.current["cuisine"] = Fact(label, "catalogue_category", "current_request", "hard")
+    return intent.model_copy(update={"cuisine": label, "dish_preference": None,
+                                     "selection_policy": "choose_for_me"})
 
 
 def explicitly_read_only(text):
@@ -856,6 +907,7 @@ def is_generic_dish_label(value):
 
 
 async def deterministic_execute(tools, ledger, intent, strategy, trace, user_text=""):
+    intent = _ground_category_intent(intent, ledger, user_text, trace)
     if explicitly_read_only(user_text):
         trace.event("read_only_execution_gate", operation=intent.operation)
         return await search_candidates(tools, ledger, limit=30)
@@ -870,12 +922,14 @@ async def deterministic_execute(tools, ledger, intent, strategy, trace, user_tex
                 "data": {"question": "What kind of food or preference should I use to choose?"}}
     quantity_facts = normalize_request(user_text)
     quantity, quantity_mode = intent.quantity or quantity_facts.quantity, intent.quantity_mode or quantity_facts.quantity_mode
-    if intent.operation in ("clarify", "shop", "other") and quantity is not None and quantity_mode is not None:
-        quantity_facts = quantity_facts.__class__(quantity_facts.text, quantity=quantity,
-                                                   quantity_mode=quantity_mode)
+    if (intent.operation in ("clarify", "shop", "other") and quantity_facts.quantity is not None
+            and quantity_facts.quantity_mode is not None):
         outcome = await apply_quantity_followup(tools, ledger, intent, quantity_facts, trace)
         if outcome is not None:
             return outcome
+    if intent.operation == "shop" and not specific_selection_request(intent, user_text):
+        return {"ok": True, "code": "CLARIFICATION_REQUIRED",
+                "data": {"question": "What kind of dish or meal should I choose?"}}
     if intent.operation == "clarify":
         return {"ok": True, "code": "CLARIFICATION_REQUIRED", "data": {"question": intent.clarification or "Which dish or cuisine do you prefer?"}}
     if intent.operation == "track" and intent.order_id:
@@ -1025,7 +1079,8 @@ async def deterministic_execute(tools, ledger, intent, strategy, trace, user_tex
     normalized_words = set(re.findall(r"[a-z]+", normalize_request(user_text).text))
     delegated_choice = (intent.selection_policy == "choose_for_me" and
                         not intent.dish_preference and not intent.requested_items)
-    mention_mode = not wanted and bool(catalogue_request_terms(user_text))
+    category_request = catalogue_category_for_request(intent.cuisine, user_text)
+    mention_mode = not wanted and bool(catalogue_request_terms(user_text)) and not category_request
     delegated_candidates = []
     eligible_candidates = []
     for page in range(30 if mention_mode else 5):

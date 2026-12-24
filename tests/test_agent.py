@@ -390,7 +390,8 @@ def test_broad_meal_choice_uses_catalogue_only_after_explicit_selection_policy()
         client = ChoiceClient()
         tools = MCPTools(client, trace, ledger)
         intent = ConstraintUpdate(operation="shop", selection_policy=policy)
-        outcome = await deterministic_execute(tools, ledger, intent, "structured", trace)
+        outcome = await deterministic_execute(tools, ledger, intent, "structured", trace,
+                                              "Choose a vegetarian meal under 500")
         return client, outcome
 
     client, chosen = asyncio.run(check("choose_for_me"))
@@ -599,11 +600,13 @@ def test_absolute_quantity_and_increment_have_distinct_mcp_actions():
     import asyncio
     cart = {"items": [{"dish_id": "D1", "dish_name": "Paneer", "quantity": 1}],
             "restaurant": {"id": "R1"}, "revision": 3}
-    for mode, expected_action in (("set", "set"), ("add", "add")):
+    for mode, expected_action, request in (("set", "set", "make it two"),
+                                            ("add", "add", "add two more")):
         tools = StubTools(cart)
         ledger = new_ledger({"diet": "veg", "allergens": [], "city": "Bengaluru", "budget": 500})
         intent = ConstraintUpdate(operation="shop", quantity=2, quantity_mode=mode)
-        asyncio.run(deterministic_execute(tools, ledger, intent, "structured", Trace("structured", "quantity")))
+        asyncio.run(deterministic_execute(tools, ledger, intent, "structured",
+                                          Trace("structured", "quantity"), request))
         assert tools.calls[-1][1]["action"] == expected_action
         assert tools.calls[-1][1]["expected_revision"] == 3
 
@@ -618,6 +621,20 @@ def test_explicit_total_quantity_overrides_model_default_for_a_named_dish():
                                       Trace("structured", "quantity"), "exactly nine servings of D1"))
     mutation = next(arguments for name, arguments in tools.calls if name == "add_to_cart")
     assert mutation["quantity"] == 9
+
+
+def test_model_cannot_turn_vague_request_into_quantity_mutation():
+    import asyncio
+    cart = {"items": [{"dish_id": "D1", "dish_name": "Paneer", "quantity": 1}],
+            "restaurant": {"id": "R1"}, "revision": 3}
+    tools = StubTools(cart)
+    ledger = new_ledger({"diet": "veg", "allergens": [], "city": "Bengaluru", "budget": 500})
+    intent = ConstraintUpdate(operation="shop", selection_policy="choose_for_me",
+                              quantity=3, quantity_mode="set")
+    result = asyncio.run(deterministic_execute(tools, ledger, intent, "structured",
+                         Trace("structured", "vague quantity"), "something nice"))
+    assert result["code"] == "CLARIFICATION_REQUIRED"
+    assert not any(name == "add_to_cart" for name, _ in tools.calls)
 
 
 def test_ambiguous_quantity_leaves_existing_cart_untouched():
@@ -688,6 +705,96 @@ def test_cloudflare_intent_schema_covers_every_validated_field():
     assert set(INTENT_SCHEMA["required"]) == fields
     assert INTENT_SCHEMA["additionalProperties"] is False
     assert INTENT_SCHEMA["properties"]["selection_policy"]["enum"] == ["choose_for_me", "ask_me", None]
+
+
+def test_session_model_delegation_cannot_select_for_vague_quality_request(monkeypatch):
+    import asyncio
+    candidate = _catalogue_fixture("Delhi", lambda dish: dish["veg_type"] == "veg")
+    client = CatalogueBackedClient(candidate)
+    session = Session.create(client, None, "unused", "selective",
+        {"diet": "veg", "allergens": [], "city": "Delhi", "budget": 400}, "vague-shop")
+    monkeypatch.setattr("twiggy.agent.extract_intent", lambda *_: ConstraintUpdate(
+        operation="shop", selection_policy="choose_for_me"))
+
+    result = asyncio.run(session.turn("something nice"))
+
+    assert result["code"] == "CLARIFICATION_REQUIRED"
+    assert client.cart["revision"] == 1 and client.cart["items"] == []
+    assert not any(name == "add_to_cart" for name, _ in client.calls)
+
+
+def test_category_requests_use_source_cuisine_metadata_and_keep_constraints():
+    import asyncio
+    import json
+    from pathlib import Path
+
+    root = Path(__file__).resolve().parents[1] / "twiggy_genie_v1"
+    restaurants = {row["id"]: row for row in json.loads((root / "restaurants.json").read_text(encoding="utf-8"))}
+    dishes = json.loads((root / "dishes.json").read_text(encoding="utf-8"))
+
+    class SourcePages:
+        def __init__(self, city):
+            self.city, self.calls, self.cart = city, [], {"items": [], "revision": 1, "grand_total_rupees": 0}
+
+        async def call_tool(self, name, args):
+            self.calls.append((name, dict(args)))
+            if name == "search_restaurants":
+                rows = []
+                for dish in dishes:
+                    restaurant = restaurants[dish["restaurant_id"]]
+                    if (restaurant["city"] != self.city or restaurant["cuisine"] != args.get("cuisine")
+                            or not restaurant["is_open"] or dish["veg_type"] != "veg"
+                            or "tree_nut" in dish["allergens"] or dish["price"] > args.get("budget", 10**9)):
+                        continue
+                    rows.append({"dish": {"id": dish["id"], "name": dish["name"],
+                                   "price_rupees": dish["price"], "rating": dish["rating"],
+                                   "spice_level": dish["spice_level"]},
+                                 "restaurant": {"id": restaurant["id"], "name": restaurant["name"],
+                                                "city": restaurant["city"], "cuisine": restaurant["cuisine"]},
+                                 "eta_minutes": 20})
+                data = {"items": rows[:args["limit"]], "total_count": len(rows),
+                        "has_more": len(rows) > args["limit"]}
+            elif name == "view_cart":
+                data = self.cart
+            elif name == "add_to_cart":
+                source = next(dish for dish in dishes if dish["id"] == args["dish_id"])
+                self.cart = {"items": [{"dish_id": source["id"], "dish_name": source["name"],
+                              "quantity": args.get("quantity", 1), "unit_price_rupees": source["price"],
+                              "line_total_rupees": source["price"] * args.get("quantity", 1)}],
+                             "revision": 2, "grand_total_rupees": source["price"] * args.get("quantity", 1)}
+                data = self.cart
+            else:
+                raise AssertionError(name)
+            return SimpleNamespace(is_error=False,
+                structured_content={"ok": True, "code": "OK", "data": data})
+
+    async def check(city):
+        client = SourcePages(city)
+        ledger = new_ledger({"diet": "veg", "allergens": ["tree_nut"], "city": city, "budget": 150})
+        intent = ConstraintUpdate(operation="shop", selection_policy="choose_for_me",
+                                  dish_preference="dessert", budget=150)
+        trace = Trace("structured", "category")
+        result = await deterministic_execute(MCPTools(client, trace, ledger), ledger,
+            intent, "structured", trace, "a dessert under 150")
+        return client, result
+
+    for city, minimum_count in (("Bengaluru", 36), ("Delhi", 22)):
+        client, result = asyncio.run(check(city))
+        search = next(args for name, args in client.calls if name == "search_restaurants")
+        assert search["cuisine"] == "Desserts" and search["budget"] == 150
+        assert result["code"] == "OK", client.calls
+        picked_id = client.cart["items"][0]["dish_id"]
+        picked = next(dish for dish in dishes if dish["id"] == picked_id)
+        restaurant = restaurants[picked["restaurant_id"]]
+        eligible_count = sum(1 for dish in dishes
+            if restaurants[dish["restaurant_id"]]["city"] == city
+            and restaurants[dish["restaurant_id"]]["cuisine"] == "Desserts"
+            and restaurants[dish["restaurant_id"]]["is_open"] and dish["veg_type"] == "veg"
+            and "tree_nut" not in dish["allergens"] and dish["price"] <= 150)
+        assert eligible_count >= minimum_count
+        assert restaurant["cuisine"] == "Desserts" and restaurant["city"] == city
+        assert picked["veg_type"] == "veg" and "tree_nut" not in picked["allergens"]
+        assert picked["price"] <= 150
 
 
 class SwitchTools:
