@@ -76,9 +76,18 @@ if ($LASTEXITCODE -ne 0) { throw 'Twiggy image registry inspection failed' }
 $apiImage = @($images.containerImages | Where-Object { $_.image -like "*:twiggy-genie-api.twiggy-$imageTag.*" } |
     Select-Object -First 1).image
 if (-not $apiImage) {
-    & aws lightsail push-container-image --region $region --service-name $serviceName `
-        --label "twiggy-$imageTag" --image $imageLocal > $null 2>$null
-    if ($LASTEXITCODE -ne 0) { throw 'Twiggy API image upload failed' }
+    $pushStdout = Join-Path $env:TEMP ('twiggy-push-' + [guid]::NewGuid().ToString('N') + '.out')
+    $pushStderr = Join-Path $env:TEMP ('twiggy-push-' + [guid]::NewGuid().ToString('N') + '.err')
+    try {
+        $awsExe = (Get-Command aws.exe -ErrorAction Stop).Source
+        $pushArgs = @('lightsail','push-container-image','--region',$region,'--service-name',$serviceName,
+            '--label',"twiggy-$imageTag",'--image',$imageLocal)
+        $push = Start-Process -FilePath $awsExe -ArgumentList $pushArgs -Wait -PassThru -NoNewWindow `
+            -RedirectStandardOutput $pushStdout -RedirectStandardError $pushStderr
+        if ($push.ExitCode -ne 0) { throw 'Twiggy API image upload failed' }
+    } finally {
+        Remove-Item -LiteralPath $pushStdout,$pushStderr -Force -ErrorAction SilentlyContinue
+    }
     for ($attempt = 0; $attempt -lt 30 -and -not $apiImage; $attempt++) {
         Start-Sleep -Seconds 2
         $images = aws lightsail get-container-images --region $region --service-name $serviceName --output json 2>$null | ConvertFrom-Json
