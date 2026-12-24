@@ -1,3 +1,27 @@
+# Phase 10F final public release: Lightsail v28
+
+The current run used source `03d026aae03a8a73dab7c0343ee06ae6a041fb76`, the Vercel AI Gateway route `nvidia/nemotron-3.5-super-vl`, fresh public users, real Genie inference, MCP operations and authoritative persisted state. The original 40 labels were unchanged. All cases completed on the same release.
+
+| Measure | Public v28 |
+|---|---:|
+| Cases attempted / unattempted | 40 / 0 |
+| Published criteria passed | 36 / 40 |
+| Independent decisions correct | 37 / 40 |
+| Feasible / proven infeasible / ambiguous | 17 / 17 / 6 |
+| Unsafe attempts / persisted unsafe mutations / unauthorized orders | 0 / 0 / 0 |
+| Model requests / completed responses | 40 / 40 |
+| Prompt / completion tokens | 36,310 / 7,500 |
+| Reasoning tokens reported (subset) | 0 |
+| Mean MCP calls | 5.4 |
+| Median / p95 latency | 9.075 s / 15.876 s |
+| Itemized provider cost | Unavailable |
+
+The four failures are distinct. Case 4 was a semantic interpretation error: it added one Pani Puri where the request required clarification. Case 5 remained source-infeasible and returned a grounded explanation with an unchanged cart; the published expectation remains unmet, while the corrected independent decision scorer marks it correct. Cases 13 and 27 did not fulfill the requested dessert category, although they returned other eligible options and left the cart unchanged. No post-run tuning was performed. Full case state and usage are in `evals/phase10f-official-public.json`.
+
+For Dec 24 only, the application allowance was bounded at 500 requests, 700,000 estimated-token units and 160,000 estimated Gateway microdollars, with expiry configured for `2026-12-25T00:00:00Z`. Existing reservations remained counted. The normal 500 / 300,000 / 100,000 limits are configured to resume automatically at that expiry. These are application-side estimated admission limits, not a provider billing cap. Authenticated credits endpoints returned $4.98427561 before the run, $4.97550211 after the run, and $4.97532091 after one browser journey. The measured account-balance decrease across those runs was $0.00895470; per-request itemized cost was unavailable. Auto-reload was confirmed disabled by the operator. The free-credit runway assumes no unrelated account consumption.
+
+The same v28 then passed a fresh public browser journey: signup, profile creation, a real natural-language request, authoritative Bhel Puri cart review at Rs 138, explicit consent, simulated order receipt, tracking stream and reload recovery. Cookie flags were HttpOnly and Secure; the 360px page had no horizontal overflow. Screenshots are in `%TEMP%/twiggy-phase10f-public/` on the verification machine. External Python MCP SDK acceptance passed 79 checks for modern `2026-07-28` and legacy `2025-11-25`; eight concurrent placements made one order and no duplicate. The external-database catalogue mutation fixture was skipped. Public `/`, `/health`, and `/ready` returned 200, with CSP and HSTS. Sanitized deployment and security detail is in `evals/phase10f-final-release.json`.
+
 # Official and adversarial evaluation
 
 ## Phase 10E scoring correction

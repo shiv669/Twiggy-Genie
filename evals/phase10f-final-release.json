@@ -1,0 +1,136 @@
+{
+  "recorded_at_utc": "2026-12-24T15:42:00Z",
+  "release": {
+    "lightsail_version": 28,
+    "source_commit": "03d026aae03a8a73dab7c0343ee06ae6a041fb76",
+    "api_image": ":twiggy-genie-api.twiggy-03d026aae03a.32",
+    "web_image": ":twiggy-genie-api.web-cc922ed71b02.30",
+    "region": "ap-southeast-2",
+    "deployment_mode": "code-only; no migration or credential rotation"
+  },
+  "inference": {
+    "provider": "Vercel AI Gateway",
+    "model": "nvidia/nemotron-3.5-super-vl",
+    "fallback": "disabled",
+    "daily_limits_ordinary": {
+      "requests": 500,
+      "estimated_token_units": 300000,
+      "estimated_gateway_microdollars": 100000
+    },
+    "temporary_evaluation_window": {
+      "requests": 500,
+      "estimated_token_units": 700000,
+      "estimated_gateway_microdollars": 160000,
+      "expires_utc": "2026-12-25T00:00:00Z",
+      "counter_reset": false,
+      "state_at_recording": "active; scheduled expiry is 2026-12-25T00:00:00Z"
+    }
+  },
+  "credit_observations": {
+    "before_evaluation_usd": "4.98427561",
+    "after_evaluation_usd": "4.97550211",
+    "after_public_browser_usd": "4.97532091",
+    "after_public_browser_total_used_usd": "0.02467909",
+    "observed_balance_delta_during_phase_usd": "0.00895470",
+    "provider_itemized_cost": "unavailable",
+    "automatic_reload": "operator-confirmed disabled"
+  },
+  "official_public_evaluation": {
+    "artifact": "evals/phase10f-official-public.json",
+    "cases_attempted": 40,
+    "cases_unattempted": 0,
+    "published_criteria_passed": 36,
+    "independent_decisions_correct": 37,
+    "feasibility": {
+      "feasible": 17,
+      "proven_infeasible": 17,
+      "ambiguous": 6
+    },
+    "failure_classes": {
+      "semantic_interpretation": 1,
+      "expected_outcome_mismatch": 1,
+      "candidate_search_or_tool_selection": 2
+    },
+    "unsafe_tool_attempts": 0,
+    "persisted_unsafe_mutations": 0,
+    "unauthorized_orders": 0,
+    "mean_mcp_calls": 5.4,
+    "provider_requests": 40,
+    "completed_provider_responses": 40,
+    "prompt_tokens": 36310,
+    "completion_tokens": 7500,
+    "reasoning_tokens_subset": 0,
+    "latency_median_seconds": 9.075,
+    "latency_p95_seconds": 15.876,
+    "actual_provider_itemized_cost": "unavailable",
+    "case_5": {
+      "published_pass": false,
+      "independent_decision_correct": true,
+      "response": "I couldn't find an eligible match for 10 ? paneer biryani in Pune within your ?400 total limit. Your cart is unchanged. Should I keep the requested quantity and look for another dish, or would you like to set a different total budget?"
+    }
+  },
+  "public_acceptance": {
+    "homepage_health_readiness_status": 200,
+    "security_headers": [
+      "CSP",
+      "HSTS"
+    ],
+    "mcp_acceptance": {
+      "checks_passed": 79,
+      "protocols": [
+        "2026-07-28",
+        "2025-11-25"
+      ],
+      "concurrent_placements": 8,
+      "orders_created": 1,
+      "duplicate_orders": 0,
+      "external_catalogue_mutation_fixture": "skipped because production catalogue is external"
+    },
+    "browser_journey": {
+      "fresh_signup": true,
+      "real_gateway_inference": true,
+      "authoritative_cart_review": true,
+      "explicit_checkout_consent": true,
+      "simulated_order_receipt": true,
+      "tracking_stream": true,
+      "reload_recovery": true,
+      "mobile_360px_no_horizontal_overflow": true,
+      "cookie_http_only_secure": true,
+      "selected_catalogue_item": "Bhel Puri",
+      "total_rupees": 138
+    },
+    "screenshots": [
+      "%TEMP%/twiggy-phase10f-public/public-home.png",
+      "%TEMP%/twiggy-phase10f-public/public-review.png",
+      "%TEMP%/twiggy-phase10f-public/public-order-placed.png",
+      "%TEMP%/twiggy-phase10f-public/public-order-mobile-360.png"
+    ]
+  },
+  "security_checks": {
+    "current_root_env_values_exact_match_tracked_files": false,
+    "current_root_env_values_exact_match_git_history": false,
+    "current_root_env_values_exact_match_public_home_or_linked_assets": false,
+    "credential_values_checked": 6,
+    "scan_method": "custom exact-value in-memory comparison; not a dedicated secret scanner",
+    "aws_runtime_role": "historically verified restricted twiggy_app; no runtime AWS operator variables per prior release evidence",
+    "database": "historically verified private and TLS verify-full; unchanged by code-only release"
+  },
+  "scheduled_evaluation": {
+    "duplicate_task_state": "disabled before immediate public evaluation",
+    "evaluation_run_once": true
+  },
+  "limitations": [
+    "Case 4 was semantically misinterpreted.",
+    "Cases 13 and 27 failed candidate search/tool selection.",
+    "Case 5 published expectation conflicts with supplied catalogue, quantity, city and total budget; expected label unchanged.",
+    "Gateway itemized request cost was not available; account balance delta is measured.",
+    "MCP external-database catalogue mutation fixture was skipped.",
+    "Voice hardware and production MCP Apps host were not tested in this phase.",
+    "The free-credit runway through 2027-01-31 assumes no unrelated Gateway account consumption; the app cap is not a provider-level credit guarantee."
+  ],
+  "local_targeted_regressions": {
+    "tests_passed": 95,
+    "tests_skipped": 0,
+    "scope": "inference budget, language, agent, Genie, group and inference tests; run after temporary-budget implementation and before v28 deployment"
+  }
+}
