@@ -1,5 +1,5 @@
 from twiggy.language import normalize_request, normalize_user_text
-from domain import canonical_allergens
+from src.domain import canonical_allergens
 
 
 def test_hinglish_and_devanagari_preserve_food_constraints():
