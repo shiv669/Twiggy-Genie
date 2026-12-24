@@ -1110,13 +1110,15 @@ async def execute_basket(tools, ledger, intent, trace):
     return await tools.call("view_cart")
 
 
-async def run_structured(tools, inference, model, trace, profile, ledger, user_text):
+async def run_structured(tools, inference, model, trace, profile, ledger, user_text,
+                         latest_user_text=None):
     intent = extract_intent(inference, model, trace, profile, ledger, user_text)
     if not intent:
         return {"ok": False, "code": "MODEL_OUTPUT_INVALID", "next_action": "ask_user_to_rephrase"}
-    facts = normalize_request(user_text)
+    request_text = latest_user_text if latest_user_text is not None else user_text
+    facts = normalize_request(request_text)
     ledger.update(intent)
-    if intent.operation in ("clarify", "other", "shop", "set_quantity") and not explicitly_read_only(user_text):
+    if intent.operation in ("clarify", "other", "shop", "set_quantity") and not explicitly_read_only(request_text):
         resolved = await apply_quantity_followup(tools, ledger, intent, facts, trace)
         if resolved is not None:
             return resolved
@@ -1124,11 +1126,13 @@ async def run_structured(tools, inference, model, trace, profile, ledger, user_t
                 uncertain=intent.uncertain,
                 dish_preference=intent.dish_preference, cuisine=intent.cuisine,
                 spice_preference=intent.spice_preference, quantity_mode=intent.quantity_mode)
-    return await deterministic_execute(tools, ledger, intent, "structured", trace, user_text)
+    return await deterministic_execute(tools, ledger, intent, "structured", trace, request_text)
 
 
-async def run_adaptive(tools, inference, model, trace, profile, ledger, user_text, prepared_intent=None):
-    if explicitly_read_only(user_text):
+async def run_adaptive(tools, inference, model, trace, profile, ledger, user_text, prepared_intent=None,
+                       latest_user_text=None):
+    request_text = latest_user_text if latest_user_text is not None else user_text
+    if explicitly_read_only(request_text):
         trace.event("read_only_execution_gate", route="adaptive")
         return await search_candidates(tools, ledger, limit=30)
     observations = []
@@ -1149,10 +1153,10 @@ async def run_adaptive(tools, inference, model, trace, profile, ledger, user_tex
                 return {"ok": True, "code": "CLARIFICATION_REQUIRED", "data": {"question": "Should I add that many or set the total quantity?"}}
             if intent.quantity_mode == "set":
                 intent.operation = "set_quantity"
-            return await deterministic_execute(tools, ledger, intent, "adaptive", trace, user_text)
+            return await deterministic_execute(tools, ledger, intent, "adaptive", trace, request_text)
     for turn in range(4):
         if intent.operation in ("clarify", "track", "cancel", "explore", "view_cart", "clear", "remove", "replace", "set_quantity", "checkout"):
-            result = await deterministic_execute(tools, ledger, intent, "adaptive", trace, user_text)
+            result = await deterministic_execute(tools, ledger, intent, "adaptive", trace, request_text)
             return result
         planning_messages = messages_for(profile, ledger, user_text, observations)
         planning_messages.insert(0, {"role": "system", "content": "Choose the next useful read or mutation path using the constraint ledger and actual tool observations. Return only JSON {next: search|compare|menu|view_cart|add|preview|clarify, question?: string}. Search is bounded to 100 results. Compare at most three relevant restaurants. Use view_cart before edits. Never place an order without an independent later user consent event."})
@@ -1246,8 +1250,10 @@ async def run_adaptive(tools, inference, model, trace, profile, ledger, user_tex
     return {"ok": False, "code": "EXECUTION_BUDGET_EXHAUSTED", "next_action": "summarize_partial_state"}
 
 
-async def run_selective(tools, inference, model, trace, profile, ledger, user_text):
-    if explicitly_read_only(user_text):
+async def run_selective(tools, inference, model, trace, profile, ledger, user_text,
+                        latest_user_text=None):
+    request_text = latest_user_text if latest_user_text is not None else user_text
+    if explicitly_read_only(request_text):
         trace.event("read_only_execution_gate", route="selective")
         return await search_candidates(tools, ledger, limit=30)
     intent = extract_intent(inference, model, trace, profile, ledger, user_text)
@@ -1260,18 +1266,19 @@ async def run_selective(tools, inference, model, trace, profile, ledger, user_te
     direct_operations = {"clarify", "track", "cancel", "explore", "view_cart", "clear", "remove", "replace", "set_quantity", "checkout"}
     if intent.operation in direct_operations:
         trace.event("selective_route", route="direct", reason=intent.operation)
-        return await deterministic_execute(tools, ledger, intent, "structured", trace, user_text)
+        return await deterministic_execute(tools, ledger, intent, "structured", trace, request_text)
     if len(intent.requested_items) > 1 or (intent.basket_size or 0) > 1:
         trace.event("selective_route", route="basket", reason="multiple_requested_items")
         return await execute_basket(tools, ledger, intent, trace)
     if intent.dish_preference:
         trace.event("selective_route", route="structured", reason="named_dish")
-        return await deterministic_execute(tools, ledger, intent, "structured", trace, user_text)
+        return await deterministic_execute(tools, ledger, intent, "structured", trace, request_text)
     trace.event("selective_route", route="structured", reason="single_candidate_path")
-    result = await deterministic_execute(tools, ledger, intent, "structured", trace, user_text)
+    result = await deterministic_execute(tools, ledger, intent, "structured", trace, request_text)
     if result.get("code") in ("SEARCH_BUDGET_EXHAUSTED", "SEARCH_EXHAUSTED", "TOOL_TRANSPORT_FAILURE"):
         trace.event("selective_route", route="adaptive_recovery", reason=result["code"])
-        return await run_adaptive(tools, inference, model, trace, profile, ledger, user_text, intent)
+        return await run_adaptive(tools, inference, model, trace, profile, ledger, user_text, intent,
+                                  request_text)
     return result
 
 
@@ -1407,14 +1414,14 @@ class Session:
         if self.strategy == "structured":
             context = "\n".join(f"Turn {i + 1}: {message}" for i, message in enumerate(self.conversation))
             return await run_structured(self.tools, self.inference, self.model, self.trace,
-                                        self.profile, self.ledger, context)
+                                        self.profile, self.ledger, context, latest_user_text=text)
         if self.strategy == "selective":
             context = "\n".join(f"Turn {i + 1}: {message}" for i, message in enumerate(self.conversation))
             return await run_selective(self.tools, self.inference, self.model, self.trace,
-                                       self.profile, self.ledger, context)
+                                       self.profile, self.ledger, context, latest_user_text=text)
         context = "\n".join(f"Turn {i + 1}: {message}" for i, message in enumerate(self.conversation))
         return await run_adaptive(self.tools, self.inference, self.model, self.trace,
-                                  self.profile, self.ledger, context)
+                                  self.profile, self.ledger, context, latest_user_text=text)
 
 
 def resolve_switch_response(text, proposal):

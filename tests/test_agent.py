@@ -4,7 +4,7 @@ from types import SimpleNamespace
 
 from twiggy.agent import (ConstraintLedger, ConstraintUpdate, Fact, MCPTools, Trace,
                            compact_observation, compact_tool_result, deterministic_execute,
-                           catalogue_mentions, catalogue_request_terms, dish_name_matches, explore_baskets, extract_intent, new_ledger, run_adaptive,
+                           catalogue_mentions, catalogue_request_terms, dish_name_matches, explore_baskets, extract_intent, new_ledger, run_adaptive, Session,
                            explicitly_read_only)
 
 
@@ -125,6 +125,92 @@ def test_missing_named_dish_never_falls_back_to_unrelated_delegated_candidate():
     assert not result["ok"]
     assert result["code"] == "NO_MATCHING_DISH"
     assert not any(name == "add_to_cart" for name, _ in client.calls)
+
+
+def _catalogue_fixture(city, predicate):
+    import json
+    from pathlib import Path
+    root = Path(__file__).resolve().parents[1] / "twiggy_genie_v1"
+    restaurants = {row["id"]: row for row in json.loads((root / "restaurants.json").read_text(encoding="utf-8"))}
+    dishes = json.loads((root / "dishes.json").read_text(encoding="utf-8"))
+    dish = next(row for row in dishes if predicate(row) and
+                restaurants[row["restaurant_id"]]["city"] == city and
+                restaurants[row["restaurant_id"]]["is_open"])
+    restaurant = restaurants[dish["restaurant_id"]]
+    return {"dish": {"id": dish["id"], "name": dish["name"], "price_rupees": dish["price"],
+                     "rating": dish["rating"], "spice_level": dish["spice_level"],
+                     "veg_type": dish["veg_type"], "allergens": dish["allergens"],
+                     "jain_friendly": dish["jain_friendly"]},
+            "restaurant": {"id": restaurant["id"], "name": restaurant["name"],
+                           "city": restaurant["city"], "is_open": restaurant["is_open"]},
+            "eta_minutes": 20}
+
+
+class CatalogueBackedClient:
+    def __init__(self, candidate):
+        self.candidate = candidate
+        self.calls = []
+        self.cart = {"items": [], "revision": 1, "grand_total_rupees": 0}
+
+    async def call_tool(self, name, args):
+        self.calls.append((name, dict(args)))
+        if name == "search_restaurants":
+            data = {"items": [self.candidate], "total_count": 1, "has_more": False}
+        elif name == "view_cart":
+            data = self.cart
+        elif name == "add_to_cart":
+            dish = self.candidate["dish"]
+            quantity = args.get("quantity", 1)
+            self.cart = {"items": [{"dish_id": dish["id"], "dish_name": dish["name"],
+                         "quantity": quantity, "unit_price_rupees": dish["price_rupees"],
+                         "line_total_rupees": dish["price_rupees"] * quantity}],
+                         "revision": 2, "grand_total_rupees": dish["price_rupees"] * quantity}
+            data = self.cart
+        else:
+            raise AssertionError("unexpected tool " + name)
+        return SimpleNamespace(structured_content={"ok": True, "code": "OK", "data": data}, is_error=False)
+
+
+def test_session_turn_keeps_formatted_history_out_of_catalogue_matching(monkeypatch):
+    import asyncio
+    candidate = _catalogue_fixture("Bengaluru", lambda dish: dish["veg_type"] == "veg" and dish["jain_friendly"])
+    client = CatalogueBackedClient(candidate)
+    session = Session.create(client, None, "unused", "selective",
+        {"diet": "jain", "allergens": [], "city": "Bengaluru", "budget": 400}, "turn-context")
+    extracted_context = []
+
+    def controlled_extract(_inference, _model, _trace, _profile, _ledger, text):
+        extracted_context.append(text)
+        return ConstraintUpdate(operation="shop", selection_policy="choose_for_me")
+
+    monkeypatch.setattr("twiggy.agent.extract_intent", controlled_extract)
+    asyncio.run(session.turn("Compare paneer and dosa without changing the cart."))
+    result = asyncio.run(session.turn("get me a light jain lunch"))
+
+    assert extracted_context == ["Turn 1: Compare paneer and dosa without changing the cart.\nTurn 2: get me a light jain lunch"]
+    assert result["code"] == "OK"
+    assert client.cart["items"][0]["dish_id"] == candidate["dish"]["id"]
+    assert [name for name, _ in client.calls].count("add_to_cart") == 1
+    search_args = [args for name, args in client.calls if name == "search_restaurants"]
+    assert len(search_args) == 2
+    assert "dish_name" not in search_args[-1]
+
+
+def test_session_turn_preserves_named_dish_and_requested_quantity(monkeypatch):
+    import asyncio
+    candidate = _catalogue_fixture("Bengaluru", lambda dish: dish["veg_type"] == "veg" and "paneer" in dish["name"].casefold())
+    client = CatalogueBackedClient(candidate)
+    session = Session.create(client, None, "unused", "selective",
+        {"diet": "veg", "allergens": [], "city": "Bengaluru", "budget": 1000}, "named-item")
+    monkeypatch.setattr("twiggy.agent.extract_intent", lambda *_: ConstraintUpdate(
+        operation="shop", selection_policy="choose_for_me", dish_preference=candidate["dish"]["name"], quantity=2))
+
+    result = asyncio.run(session.turn("Add two " + candidate["dish"]["name"] + " to the cart."))
+
+    assert result["code"] == "OK"
+    assert client.cart["items"][0]["dish_id"] == candidate["dish"]["id"]
+    assert client.cart["items"][0]["quantity"] == 2
+    assert [name for name, _ in client.calls].count("add_to_cart") == 1
 
 
 def test_gateway_intent_extraction_requests_the_strict_constraint_schema():

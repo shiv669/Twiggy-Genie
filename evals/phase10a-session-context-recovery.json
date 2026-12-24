@@ -1,0 +1,111 @@
+{
+  "checkpoint": "ca58253",
+  "verification_mode": "controlled valid structured intents; no model inference",
+  "root_cause": "Session.turn formats conversation history with labels such as 'Turn 1:'. The deterministic executor reused that model context as lexical catalogue text. 'turn' then activated mention_mode for delegated requests with no named dish, filtered every candidate, and returned NO_MATCHING_DISH.",
+  "before_correction": {
+    "text": "get me a light jain lunch",
+    "model_context": "Turn 1: get me a light jain lunch",
+    "catalogue_terms": [
+      "turn"
+    ],
+    "search_arguments": {
+      "limit": 100,
+      "offset": 0,
+      "budget": 400
+    },
+    "outcome": "NO_MATCHING_DISH",
+    "authoritative_cart_items": 0,
+    "candidate_fixture": "Rava Upma from immutable source catalogue"
+  },
+  "correction": "Keep formatted conversation context for extraction. Pass the latest raw user message separately to deterministic lexical matching and read-only checks. Persistent restrictions continue to come from the validated ledger.",
+  "public_mcp_controlled_cases": [
+    {
+      "official_case": 1,
+      "outcome": "OK",
+      "candidate_count": 13,
+      "search_arguments": {
+        "limit": 100,
+        "offset": 0,
+        "budget": 300,
+        "quantity": 1,
+        "max_eta_minutes": 30,
+        "exclude_allergens": [
+          "peanut"
+        ]
+      },
+      "selected": {
+        "dish_id": "D2114",
+        "dish_name": "Mysore Masala Dosa (Regular)",
+        "quantity": 1,
+        "unit_price_rupees": 272
+      },
+      "cart_revision": 2
+    },
+    {
+      "official_case": 2,
+      "outcome": "OK",
+      "candidate_count": 114,
+      "search_arguments": {
+        "limit": 100,
+        "offset": 0,
+        "budget": 1000,
+        "quantity": 1
+      },
+      "selected": {
+        "dish_id": "D2134",
+        "dish_name": "Sprouts Chaat (Special)",
+        "quantity": 1,
+        "unit_price_rupees": 483
+      },
+      "cart_revision": 2
+    },
+    {
+      "official_case": 7,
+      "outcome": "OK",
+      "candidate_count": 169,
+      "search_arguments": {
+        "limit": 100,
+        "offset": 0,
+        "budget": 350,
+        "quantity": 1,
+        "exclude_allergens": [
+          "dairy"
+        ]
+      },
+      "selected": {
+        "dish_id": "D2106",
+        "dish_name": "Medu Vada",
+        "quantity": 1,
+        "unit_price_rupees": 341
+      },
+      "cart_revision": 2
+    },
+    {
+      "case": "explicit named dish and quantity",
+      "outcome": "OK",
+      "search_pages": 2,
+      "search_arguments": {
+        "limit": 100,
+        "offset": 100,
+        "budget": 100000,
+        "quantity": 2
+      },
+      "selected": {
+        "dish_id": "D1675",
+        "dish_name": "Chilli Paneer (Large)",
+        "quantity": 2,
+        "unit_price_rupees": 409,
+        "line_total_rupees": 818
+      },
+      "cart_revision": 2
+    }
+  ],
+  "local_checks": {
+    "agent_and_budget_tests": "50 passed, 2 skipped",
+    "all_agent_tests": "39 passed",
+    "scorer_tests": "17 passed"
+  },
+  "live_gateway_cases": "Not rerun: public service rejected further inference with INFERENCE_DAILY_BUDGET_EXHAUSTED.",
+  "budget_counters": "Production aggregate counters were not available in public events. Local PostgreSQL at 127.0.0.1:55432 refused the read-only query. The rejecting request-count/token/neuron/Gateway-cost predicate is therefore unknown.",
+  "mcp_mutations": "Each successful controlled selection added one item to a fresh evaluation identity; no order was placed."
+}
