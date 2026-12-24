@@ -203,6 +203,9 @@ def safe_result(outcome):
     if code == "CLARIFICATION_REQUIRED":
         return {"code": code, "question": data.get("question", "What would you prefer?"),
                 "text": data.get("question", "What would you prefer?")}
+    if code == "NO_MATCHING_RESTAURANT":
+        question = data.get("question", "Should I look at other restaurants in your city?")
+        return {"code": code, "question": question, "text": question}
     if code == "NO_MATCHING_DISH":
         requested = data.get("requested_dish")
         quantity = data.get("quantity")

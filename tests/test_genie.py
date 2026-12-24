@@ -41,6 +41,14 @@ def test_unavailable_named_request_gets_specific_non_mutating_resolution():
     assert output["recommendations"] == []
 
 
+def test_unavailable_restaurant_preserves_its_specific_next_question():
+    question = "I couldn't find that restaurant. Should I look at others in Bengaluru?"
+    output = safe_result({"ok": False, "code": "NO_MATCHING_RESTAURANT", "data": {
+        "requested_restaurant": "Unlisted Kitchen", "city": "Bengaluru", "question": question}})
+    assert output["code"] == "NO_MATCHING_RESTAURANT"
+    assert output["text"] == question and output["question"] == question
+
+
 def test_unavailable_named_request_distinguishes_eligible_alternatives():
     candidate = {"dish": {"id": "D1", "name": "Paneer Pulao", "price_rupees": 184},
                  "restaurant": {"id": "R1"}, "eta_minutes": 24}
