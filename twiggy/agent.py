@@ -362,7 +362,7 @@ def dish_name_matches(preference, name):
     return bool(terms) and all(re.search(r"\b" + re.escape(word) + r"\b", dish) for word in terms)
 
 
-_CATALOGUE_MENTION_IGNORED = {"a", "an", "the", "and", "or", "to", "for", "me", "my", "please", "find",
+_CATALOGUE_MENTION_IGNORED = {"a", "an", "the", "and", "or", "to", "for", "me", "my", "i", "am", "in", "please", "find",
                "want", "get", "give", "show", "add", "place", "cart", "one", "another", "exactly",
                "something", "anything", "food", "meal", "dish", "item", "choose", "pick", "order",
                "under", "below", "within", "rupee", "rupees", "rs", "budget", "spending", "limit",
@@ -372,6 +372,7 @@ _CATALOGUE_MENTION_IGNORED = {"a", "an", "the", "and", "or", "to", "for", "me", 
                "eta", "tasty", "good", "nice", "great", "best", "any", "would", "could", "fit", "fits", "that", "profile",
                "lunch", "dinner", "breakfast", "snack", "office", "team", "family", "guest", "guests",
                "people", "serving", "servings", "healthy", "light", "filling", "comforting", "quick",
+               "arrive", "arrival",
                "zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten",
                "eleven", "twelve", "thirteen", "fourteen", "fifteen", "sixteen", "seventeen", "eighteen",
                "nineteen", "twenty", "milk", "dairy", "egg", "eggs", "soy", "gluten", "wheat", "sesame",

@@ -4,7 +4,7 @@ from types import SimpleNamespace
 
 from twiggy.agent import (ConstraintLedger, ConstraintUpdate, Fact, MCPTools, Trace,
                            compact_observation, compact_tool_result, deterministic_execute,
-                           catalogue_mentions, dish_name_matches, explore_baskets, extract_intent, new_ledger, run_adaptive,
+                           catalogue_mentions, catalogue_request_terms, dish_name_matches, explore_baskets, extract_intent, new_ledger, run_adaptive,
                            explicitly_read_only)
 
 
@@ -83,6 +83,13 @@ def test_catalogue_mention_requires_all_named_product_terms():
     ]
     result = catalogue_mentions("Order ten paneer biryanis for the office", choices)
     assert [row["dish"]["name"] for row in result] == ["Paneer Biryani"]
+
+
+def test_constraint_sentence_function_words_do_not_become_dish_identity():
+    broad = "order something spicy under 300 that arrives in 30 minutes, no peanuts, I am vegetarian"
+    named = "I am vegetarian, get me paneer biryani under 300"
+    assert catalogue_request_terms(broad) == set()
+    assert catalogue_request_terms(named) == {"paneer", "biryani"}
 
 
 def test_missing_named_dish_never_falls_back_to_unrelated_delegated_candidate():
