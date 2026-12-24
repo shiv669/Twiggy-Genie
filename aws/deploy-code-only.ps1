@@ -61,11 +61,16 @@ $plugin = Join-Path $projectRoot 'tools\lightsailctl.exe'
 if (-not (Test-Path -LiteralPath $plugin)) { throw 'Official Lightsail image plugin is unavailable' }
 $env:PATH = (Split-Path $plugin) + [IO.Path]::PathSeparator + $env:PATH
 
-$nativePreference = $PSNativeCommandUseErrorActionPreference
-$PSNativeCommandUseErrorActionPreference = $false
-docker build --tag $imageLocal . > $null 2> $null
-$PSNativeCommandUseErrorActionPreference = $nativePreference
-if ($LASTEXITCODE -ne 0) { throw 'Twiggy API image build failed' }
+$buildStdout = Join-Path $env:TEMP ('twiggy-build-' + [guid]::NewGuid().ToString('N') + '.out')
+$buildStderr = Join-Path $env:TEMP ('twiggy-build-' + [guid]::NewGuid().ToString('N') + '.err')
+try {
+    $dockerExe = (Get-Command docker.exe -ErrorAction Stop).Source
+    $build = Start-Process -FilePath $dockerExe -ArgumentList @('build','--tag',$imageLocal,'.') `
+        -Wait -PassThru -NoNewWindow -RedirectStandardOutput $buildStdout -RedirectStandardError $buildStderr
+    if ($build.ExitCode -ne 0) { throw 'Twiggy API image build failed' }
+} finally {
+    Remove-Item -LiteralPath $buildStdout,$buildStderr -Force -ErrorAction SilentlyContinue
+}
 $images = aws lightsail get-container-images --region $region --service-name $serviceName --output json 2>$null | ConvertFrom-Json
 if ($LASTEXITCODE -ne 0) { throw 'Twiggy image registry inspection failed' }
 $apiImage = @($images.containerImages | Where-Object { $_.image -like "*:twiggy-genie-api.twiggy-$imageTag.*" } |
