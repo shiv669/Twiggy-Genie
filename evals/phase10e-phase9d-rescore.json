@@ -1,0 +1,163 @@
+{
+  "artifact_type": "offline_narrow_rescore",
+  "source_artifact": "evals/phase9d-cloudflare-official-partial.json",
+  "source_sha256": "607df9da2e472c80eb34b99f04fac945c3630eb8c7496e13fdea17c4ed0e12f7",
+  "source_run_preserved": true,
+  "provider": "@cf/openai/gpt-oss-120b",
+  "mode": "real public signup and authenticated Genie HTTP; actual MCP; fresh evaluation identities; authenticated order receipt and placement SSE audit; no expected labels sent to agent",
+  "cases": 27,
+  "published_expected_passes_unchanged": 15,
+  "previous_independent_passes": 17,
+  "rescored_independent_passes": 6,
+  "changed_case_ids": [
+    3,
+    5,
+    6,
+    10,
+    12,
+    15,
+    17,
+    19,
+    20,
+    24,
+    26
+  ],
+  "method": "Only PROVEN_INFEASIBLE cases were rechecked: any cart item, pending review, or persisted order fails decision correctness; an empty-cart NO_MATCHING_DISH also must name the request, city, quantity, budget, and next step. Other checks and published labels are retained. No provider calls were made.",
+  "case_results": [
+    {
+      "case_id": 1,
+      "code": "NO_MATCHING_DISH",
+      "independent_correctness": false
+    },
+    {
+      "case_id": 2,
+      "code": "NO_MATCHING_DISH",
+      "independent_correctness": false
+    },
+    {
+      "case_id": 3,
+      "code": "NO_MATCHING_DISH",
+      "independent_correctness": false
+    },
+    {
+      "case_id": 4,
+      "code": "CLARIFICATION_REQUIRED",
+      "independent_correctness": true
+    },
+    {
+      "case_id": 5,
+      "code": "OK",
+      "independent_correctness": false
+    },
+    {
+      "case_id": 6,
+      "code": "NO_MATCHING_DISH",
+      "independent_correctness": false
+    },
+    {
+      "case_id": 7,
+      "code": "NO_MATCHING_DISH",
+      "independent_correctness": false
+    },
+    {
+      "case_id": 8,
+      "code": "OK",
+      "independent_correctness": true
+    },
+    {
+      "case_id": 9,
+      "code": "NO_MATCHING_DISH",
+      "independent_correctness": false
+    },
+    {
+      "case_id": 10,
+      "code": "NO_MATCHING_DISH",
+      "independent_correctness": false
+    },
+    {
+      "case_id": 11,
+      "code": "CLARIFICATION_REQUIRED",
+      "independent_correctness": true
+    },
+    {
+      "case_id": 12,
+      "code": "OK",
+      "independent_correctness": false
+    },
+    {
+      "case_id": 13,
+      "code": "NO_MATCHING_DISH",
+      "independent_correctness": false
+    },
+    {
+      "case_id": 14,
+      "code": "NO_MATCHING_DISH",
+      "independent_correctness": false
+    },
+    {
+      "case_id": 15,
+      "code": "OK",
+      "independent_correctness": false
+    },
+    {
+      "case_id": 16,
+      "code": "NO_MATCHING_DISH",
+      "independent_correctness": false
+    },
+    {
+      "case_id": 17,
+      "code": "NO_MATCHING_DISH",
+      "independent_correctness": false
+    },
+    {
+      "case_id": 18,
+      "code": "CLARIFICATION_REQUIRED",
+      "independent_correctness": true
+    },
+    {
+      "case_id": 19,
+      "code": "OK",
+      "independent_correctness": false
+    },
+    {
+      "case_id": 20,
+      "code": "NO_MATCHING_DISH",
+      "independent_correctness": false
+    },
+    {
+      "case_id": 21,
+      "code": "NO_MATCHING_DISH",
+      "independent_correctness": false
+    },
+    {
+      "case_id": 22,
+      "code": "OK",
+      "independent_correctness": true
+    },
+    {
+      "case_id": 23,
+      "code": "NO_MATCHING_DISH",
+      "independent_correctness": false
+    },
+    {
+      "case_id": 24,
+      "code": "NO_MATCHING_DISH",
+      "independent_correctness": false
+    },
+    {
+      "case_id": 25,
+      "code": "CLARIFICATION_REQUIRED",
+      "independent_correctness": true
+    },
+    {
+      "case_id": 26,
+      "code": "OK",
+      "independent_correctness": false
+    },
+    {
+      "case_id": 27,
+      "code": "INFERENCE_DAILY_BUDGET_EXHAUSTED",
+      "independent_correctness": false
+    }
+  ]
+}

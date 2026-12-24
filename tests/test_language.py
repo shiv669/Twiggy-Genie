@@ -39,6 +39,19 @@ def test_exact_serving_count_is_an_absolute_quantity():
     assert (count.quantity, count.quantity_mode) == (9, "set")
 
 
+def test_initial_bulk_order_count_is_extracted_without_followup_semantics():
+    cases = (
+        "order 10 paneer biryanis for the office",
+        "Buy ten veg thalis for our team",
+        "purchase 2 dosas",
+    )
+    for text, expected in zip(cases, (10, 10, 2)):
+        facts = normalize_request(text)
+        assert (facts.quantity, facts.quantity_mode) == (expected, None)
+    assert (normalize_request("add two more paneer biryanis").quantity,
+            normalize_request("add two more paneer biryanis").quantity_mode) == (2, "add")
+
+
 def test_negation_is_not_removed_and_allergen_alias_is_canonicalized():
     value = normalize_request("No groundnuts, egg nahi, and less spicy")
     assert value.allergens == ("egg", "peanut")

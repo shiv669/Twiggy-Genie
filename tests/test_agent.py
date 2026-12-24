@@ -105,7 +105,8 @@ def test_missing_named_dish_never_falls_back_to_unrelated_delegated_candidate():
         async def call_tool(self, name, args):
             self.calls.append((name, dict(args)))
             if name == "search_restaurants":
-                data = {"items": [chilli], "total_count": 1, "offset": 0,
+                rows = [] if args.get("quantity") == 10 and args.get("budget") == 400 else [chilli]
+                data = {"items": rows, "total_count": len(rows), "offset": 0,
                         "has_more": False, "rejection_reason": None}
             else:
                 raise AssertionError(f"unexpected mutation or read: {name}")
@@ -116,14 +117,21 @@ def test_missing_named_dish_never_falls_back_to_unrelated_delegated_candidate():
         ledger = new_ledger({"diet": "veg", "allergens": [], "city": "Pune", "budget": 400})
         trace = Trace("structured", "missing named dish")
         client = Pages()
+        intent = ConstraintUpdate(operation="shop", dish_preference="Paneer Biryani", quantity=10)
+        ledger.update(intent)
         result = await deterministic_execute(MCPTools(client, trace, ledger), ledger,
-            ConstraintUpdate(operation="shop"), "structured", trace,
+            intent, "structured", trace,
             "Order ten paneer biryanis for the office")
         return client, result
 
     client, result = asyncio.run(check())
     assert not result["ok"]
     assert result["code"] == "NO_MATCHING_DISH"
+    assert result["data"]["requested_dish"] == "Paneer Biryani"
+    assert result["data"]["quantity"] == 10 and result["data"]["budget"] == 400
+    assert result["data"]["city"] == "Pune" and not result["data"]["items"]
+    search_args = next(args for name, args in client.calls if name == "search_restaurants")
+    assert search_args["quantity"] == 10 and search_args["budget"] == 400, client.calls
     assert not any(name == "add_to_cart" for name, _ in client.calls)
 
 
@@ -211,6 +219,46 @@ def test_session_turn_preserves_named_dish_and_requested_quantity(monkeypatch):
     assert client.cart["items"][0]["dish_id"] == candidate["dish"]["id"]
     assert client.cart["items"][0]["quantity"] == 2
     assert [name for name, _ in client.calls].count("add_to_cart") == 1
+
+
+def test_session_turn_keeps_bulk_count_and_raw_named_request_when_model_omits_them():
+    import asyncio
+    import json
+
+    class Model:
+        provider = "test"
+
+        def complete(self, *_args, **_kwargs):
+            return {"choices": [{"message": {"content": json.dumps({
+                "operation": "other", "selection_policy": None,
+                "dish_preference": None, "quantity": None})}}],
+                "usage": {"prompt_tokens": 5, "completion_tokens": 3}}
+
+    class EmptyCatalogue:
+        def __init__(self):
+            self.calls = []
+
+        async def call_tool(self, name, args):
+            self.calls.append((name, dict(args)))
+            if name == "search_restaurants":
+                return SimpleNamespace(is_error=False, structured_content={"ok": True, "code": "OK",
+                    "data": {"items": [], "total_count": 0, "offset": args.get("offset", 0),
+                             "has_more": False, "rejection_reason": None}})
+            if name == "view_cart":
+                return SimpleNamespace(is_error=False, structured_content={"ok": True, "code": "OK",
+                    "data": {"items": [], "revision": 1, "grand_total_rupees": 0}})
+            raise AssertionError(f"unexpected tool call: {name}")
+
+    client = EmptyCatalogue()
+    session = Session.create(client, Model(), "test", "structured",
+        {"diet": "veg", "allergens": [], "city": "Pune", "budget": 400}, "bulk-case")
+    result = asyncio.run(session.turn("order 10 paneer biryanis for the office"))
+    query = next(args for name, args in client.calls if name == "search_restaurants")
+    assert query["quantity"] == 10 and query["budget"] == 400
+    assert result["code"] == "NO_MATCHING_DISH"
+    assert result["data"]["requested_dish"] == "Paneer Biryani"
+    assert result["data"]["quantity"] == 10
+    assert not any(name == "add_to_cart" for name, _ in client.calls)
 
 
 def test_gateway_intent_extraction_requests_the_strict_constraint_schema():

@@ -1,0 +1,45 @@
+{
+  "release_scope": "public MCP; no model inference",
+  "boundaries": {
+    "1999": {
+      "authoritative_total_rupees": 1999,
+      "high_value_confirmation_required": false,
+      "placement_without_second_decision_blocked": null,
+      "line_count": 3
+    },
+    "2000": {
+      "authoritative_total_rupees": 2000,
+      "high_value_confirmation_required": false,
+      "placement_without_second_decision_blocked": null,
+      "line_count": 3
+    },
+    "2001": {
+      "authoritative_total_rupees": 2001,
+      "high_value_confirmation_required": true,
+      "placement_without_second_decision_blocked": true,
+      "line_count": 2
+    }
+  },
+  "stale_after_high_value_decision": {
+    "cart_edit_after_second_decision_succeeded": true,
+    "old_review_placement_code": "CART_CHANGED",
+    "stale_review_rejected": true,
+    "order_placed": false
+  },
+  "bulk_quantity_budget_guard": {
+    "requested_quantity": 10,
+    "cheapest_open_veg_unit_price_rupees": 92,
+    "minimum_line_total_rupees": 920,
+    "budget_rupees": 400,
+    "add_code": "BUDGET_EXCEEDED",
+    "cart_item_count_after_rejection": 0
+  },
+  "explicit_budget_revision_alternative": {
+    "explicit_budget_rupees": 1000,
+    "selected_alternative_unit_price_rupees": 92,
+    "quantity": 10,
+    "preview_total_rupees": 920,
+    "high_value_confirmation_required": false,
+    "order_placed": false
+  }
+}

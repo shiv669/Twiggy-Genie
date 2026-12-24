@@ -203,6 +203,31 @@ def safe_result(outcome):
     if code == "CLARIFICATION_REQUIRED":
         return {"code": code, "question": data.get("question", "What would you prefer?"),
                 "text": data.get("question", "What would you prefer?")}
+    if code == "NO_MATCHING_DISH":
+        requested = data.get("requested_dish")
+        quantity = data.get("quantity")
+        city = data.get("city")
+        budget = data.get("budget")
+        subject = f"{quantity} × {requested}" if requested and isinstance(quantity, int) else requested
+        subject = subject or "that request"
+        location = f" in {city}" if isinstance(city, str) and city else ""
+        limit = f" within your ₹{budget:,} total limit" if isinstance(budget, int) else " under your current constraints"
+        candidates = [row for row in data.get("items", []) if "dish" in row and "restaurant" in row]
+        recommendations = [{"dish_id": row["dish"]["id"],
+                            "restaurant_id": row["restaurant"]["id"],
+                            "dish_name": row["dish"]["name"],
+                            "price_rupees": row["dish"]["price_rupees"],
+                            "eta_minutes": row.get("eta_minutes")}
+                           for row in candidates[:4]]
+        if recommendations:
+            text = (f"I couldn't match {subject}{location}{limit}. These options meet the current "
+                    "constraints. Your cart is unchanged. Tell me which one you want.")
+        else:
+            text = (f"I couldn't find an eligible match for {subject}{location}{limit}. "
+                    "Your cart is unchanged. Should I keep the requested quantity and look for another dish, "
+                    "or would you like to set a different total budget?")
+        return {"code": code, "text": text, "recommendations": recommendations,
+                "cart_unchanged": True, "has_more": data.get("has_more", False)}
     if code == "RESTAURANT_SWITCH_REQUIRES_CONFIRMATION":
         candidate = data.get("candidate", {})
         dish = candidate.get("dish", {})

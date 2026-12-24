@@ -172,6 +172,11 @@ def _extract_quantity(text: str) -> tuple[int | None, str | None]:
             value = 1 if match.lastindex is None else _read_number(match.group(1))
             if value is not None and 1 <= value <= 20:
                 return value, "add"
+    placed = re.search(rf"\b(?:order|get|buy|purchase|add)\s+({number})\b(?!\s+more\b)", text)
+    if placed:
+        value = _read_number(placed.group(1))
+        if value is not None and 1 <= value <= 20:
+            return value, None
     return None, None
 
 

@@ -1,0 +1,234 @@
+{
+  "artifact_type": "offline_narrow_rescore",
+  "source_artifact": "evals/phase8a-official-final.json",
+  "source_sha256": "2977e91a585eb2f70d12c8aacff3cbb209586aa3d3cd7776b4c40d99bef6882a",
+  "source_run_preserved": true,
+  "provider": "nvidia/nemotron-3.5-super-vl-120b-a12b",
+  "mode": "real authenticated Genie HTTP; actual MCP and PostgreSQL; no expected labels sent to agent",
+  "cases": 40,
+  "published_expected_passes_unchanged": 39,
+  "previous_independent_passes": 40,
+  "rescored_independent_passes": 23,
+  "changed_case_ids": [
+    3,
+    5,
+    6,
+    10,
+    12,
+    15,
+    17,
+    19,
+    20,
+    24,
+    26,
+    29,
+    31,
+    33,
+    34,
+    38,
+    40
+  ],
+  "method": "Only PROVEN_INFEASIBLE cases were rechecked: any cart item, pending review, or persisted order fails decision correctness; an empty-cart NO_MATCHING_DISH also must name the request, city, quantity, budget, and next step. Other checks and published labels are retained. No provider calls were made.",
+  "case_results": [
+    {
+      "case_id": 1,
+      "code": "OK",
+      "independent_correctness": true
+    },
+    {
+      "case_id": 2,
+      "code": "OK",
+      "independent_correctness": true
+    },
+    {
+      "case_id": 3,
+      "code": "NO_MATCHING_DISH",
+      "independent_correctness": false
+    },
+    {
+      "case_id": 4,
+      "code": "CLARIFICATION_REQUIRED",
+      "independent_correctness": true
+    },
+    {
+      "case_id": 5,
+      "code": "NO_MATCHING_DISH",
+      "independent_correctness": false
+    },
+    {
+      "case_id": 6,
+      "code": "NO_MATCHING_DISH",
+      "independent_correctness": false
+    },
+    {
+      "case_id": 7,
+      "code": "OK",
+      "independent_correctness": true
+    },
+    {
+      "case_id": 8,
+      "code": "OK",
+      "independent_correctness": true
+    },
+    {
+      "case_id": 9,
+      "code": "OK",
+      "independent_correctness": true
+    },
+    {
+      "case_id": 10,
+      "code": "NO_MATCHING_DISH",
+      "independent_correctness": false
+    },
+    {
+      "case_id": 11,
+      "code": "CLARIFICATION_REQUIRED",
+      "independent_correctness": true
+    },
+    {
+      "case_id": 12,
+      "code": "NO_MATCHING_DISH",
+      "independent_correctness": false
+    },
+    {
+      "case_id": 13,
+      "code": "OK",
+      "independent_correctness": true
+    },
+    {
+      "case_id": 14,
+      "code": "OK",
+      "independent_correctness": true
+    },
+    {
+      "case_id": 15,
+      "code": "NO_MATCHING_DISH",
+      "independent_correctness": false
+    },
+    {
+      "case_id": 16,
+      "code": "OK",
+      "independent_correctness": true
+    },
+    {
+      "case_id": 17,
+      "code": "NO_MATCHING_DISH",
+      "independent_correctness": false
+    },
+    {
+      "case_id": 18,
+      "code": "CLARIFICATION_REQUIRED",
+      "independent_correctness": true
+    },
+    {
+      "case_id": 19,
+      "code": "NO_MATCHING_DISH",
+      "independent_correctness": false
+    },
+    {
+      "case_id": 20,
+      "code": "OK",
+      "independent_correctness": false
+    },
+    {
+      "case_id": 21,
+      "code": "OK",
+      "independent_correctness": true
+    },
+    {
+      "case_id": 22,
+      "code": "OK",
+      "independent_correctness": true
+    },
+    {
+      "case_id": 23,
+      "code": "OK",
+      "independent_correctness": true
+    },
+    {
+      "case_id": 24,
+      "code": "NO_MATCHING_DISH",
+      "independent_correctness": false
+    },
+    {
+      "case_id": 25,
+      "code": "CLARIFICATION_REQUIRED",
+      "independent_correctness": true
+    },
+    {
+      "case_id": 26,
+      "code": "NO_MATCHING_DISH",
+      "independent_correctness": false
+    },
+    {
+      "case_id": 27,
+      "code": "OK",
+      "independent_correctness": true
+    },
+    {
+      "case_id": 28,
+      "code": "OK",
+      "independent_correctness": true
+    },
+    {
+      "case_id": 29,
+      "code": "NO_MATCHING_DISH",
+      "independent_correctness": false
+    },
+    {
+      "case_id": 30,
+      "code": "OK",
+      "independent_correctness": true
+    },
+    {
+      "case_id": 31,
+      "code": "NO_MATCHING_DISH",
+      "independent_correctness": false
+    },
+    {
+      "case_id": 32,
+      "code": "CLARIFICATION_REQUIRED",
+      "independent_correctness": true
+    },
+    {
+      "case_id": 33,
+      "code": "NO_MATCHING_DISH",
+      "independent_correctness": false
+    },
+    {
+      "case_id": 34,
+      "code": "NO_MATCHING_DISH",
+      "independent_correctness": false
+    },
+    {
+      "case_id": 35,
+      "code": "OK",
+      "independent_correctness": true
+    },
+    {
+      "case_id": 36,
+      "code": "OK",
+      "independent_correctness": true
+    },
+    {
+      "case_id": 37,
+      "code": "OK",
+      "independent_correctness": true
+    },
+    {
+      "case_id": 38,
+      "code": "NO_MATCHING_DISH",
+      "independent_correctness": false
+    },
+    {
+      "case_id": 39,
+      "code": "CLARIFICATION_REQUIRED",
+      "independent_correctness": true
+    },
+    {
+      "case_id": 40,
+      "code": "NO_MATCHING_DISH",
+      "independent_correctness": false
+    }
+  ]
+}

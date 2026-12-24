@@ -296,7 +296,8 @@ def specific_selection_request(intent, text):
     if intent.dish_preference or intent.requested_items:
         return True
     return bool(
-        (intent.cuisine and intent.cuisine.casefold() in text)
+        catalogue_request_terms(text)
+        or (intent.cuisine and intent.cuisine.casefold() in text)
         or (intent.budget is not None and re.search(r"(?:₹|rs\.?\s*|rupees?\s*)\s*\d|\b(?:under|below|less than|budget)\s*\d", text))
         or (intent.diet and re.search(r"\b(?:vegetarian|vegan|jain|eggetarian|non[- ]?veg)\b", text))
         or (intent.allergens and re.search(r"\b(?:allerg\w*|without|no\s+\w+|free\s+of)\b", text))
@@ -363,7 +364,7 @@ def dish_name_matches(preference, name):
 
 
 _CATALOGUE_MENTION_IGNORED = {"a", "an", "the", "and", "or", "to", "for", "me", "my", "i", "am", "in", "please", "find",
-               "want", "get", "give", "show", "add", "place", "cart", "one", "another", "exactly",
+               "want", "get", "give", "show", "add", "place", "cart", "it", "one", "another", "exactly",
                "something", "anything", "food", "meal", "dish", "item", "choose", "pick", "order",
                "under", "below", "within", "rupee", "rupees", "rs", "budget", "spending", "limit",
                "cap", "veg", "vegetarian", "jain", "eggetarian", "nonveg", "peanut", "peanuts",
@@ -372,7 +373,7 @@ _CATALOGUE_MENTION_IGNORED = {"a", "an", "the", "and", "or", "to", "for", "me", 
                "eta", "tasty", "good", "nice", "great", "best", "any", "would", "could", "fit", "fits", "that", "profile",
                "lunch", "dinner", "breakfast", "snack", "office", "team", "family", "guest", "guests",
                "people", "serving", "servings", "healthy", "light", "filling", "comforting", "quick",
-               "arrive", "arrival",
+               "arrive", "arrival", "make",
                "zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten",
                "eleven", "twelve", "thirteen", "fourteen", "fifteen", "sixteen", "seventeen", "eighteen",
                "nineteen", "twenty", "milk", "dairy", "egg", "eggs", "soy", "gluten", "wheat", "sesame",
@@ -390,6 +391,13 @@ def _catalogue_term_form(word):
 def catalogue_request_terms(text):
     return {_catalogue_term_form(word) for word in re.findall(
         r"[a-z]+", normalize_request(text).text)} - _CATALOGUE_MENTION_IGNORED
+
+
+def catalogue_request_phrase(text):
+    wanted = catalogue_request_terms(text)
+    terms = (_catalogue_term_form(word) for word in re.findall(r"[a-z]+", normalize_request(text).text))
+    phrase = " ".join(word for word in terms if word in wanted)
+    return phrase.title() if phrase else None
 
 
 def catalogue_mentions(text, items):
@@ -1019,10 +1027,12 @@ async def deterministic_execute(tools, ledger, intent, strategy, trace, user_tex
                         not intent.dish_preference and not intent.requested_items)
     mention_mode = not wanted and bool(catalogue_request_terms(user_text))
     delegated_candidates = []
+    eligible_candidates = []
     for page in range(30 if mention_mode else 5):
         searched = await search_candidates(tools, ledger, limit=100, offset=page * 100)
         payload = unwrap(searched) or {}
         page_rows = payload.get("items", [])
+        eligible_candidates.extend(page_rows)
         if delegated_choice:
             delegated_candidates.extend(page_rows)
         if wanted:
@@ -1038,9 +1048,20 @@ async def deterministic_execute(tools, ledger, intent, strategy, trace, user_tex
         records = delegated_candidates
     if not records:
         if mention_mode and not exhausted:
-            return {"ok": False, "code": "NO_MATCHING_DISH", "next_action": "offer_valid_alternative"}
-        return {"ok": False, "code": "SEARCH_BUDGET_EXHAUSTED" if exhausted else "NO_MATCHING_DISH",
-                "next_action": "narrow_or_continue_search" if exhausted else "offer_valid_alternative"}
+            code = "NO_MATCHING_DISH"
+        else:
+            code = "SEARCH_BUDGET_EXHAUSTED" if exhausted else "NO_MATCHING_DISH"
+        if code == "NO_MATCHING_DISH":
+            alternatives = sorted(eligible_candidates,
+                                  key=lambda row: candidate_score(row, ledger.ranking_values()))[:4]
+            return {"ok": False, "code": code, "next_action": "offer_valid_alternative",
+                    "cart_unchanged": True, "data": {
+                        "requested_dish": wanted or catalogue_request_phrase(user_text),
+                        "quantity": intent.quantity or ledger.value("quantity", 1),
+                        "city": ledger.value("city"), "budget": ledger.value("budget"),
+                        "items": alternatives, "has_more": exhausted}}
+        return {"ok": False, "code": code, "next_action": "narrow_or_continue_search",
+                "cart_unchanged": True}
     if strategy == "adaptive":
         eligible = pareto_front(records, ledger.ranking_values())
         chosen = sorted(eligible, key=lambda x: candidate_score(x, ledger.ranking_values()))[:4]

@@ -29,6 +29,31 @@ def test_search_recommendations_are_structured_and_bounded():
     assert output["recommendations"][0]["dish_id"] == "D1" and output["has_more"]
 
 
+def test_unavailable_named_request_gets_specific_non_mutating_resolution():
+    output = safe_result({"ok": False, "code": "NO_MATCHING_DISH", "cart_unchanged": True,
+                          "data": {"requested_dish": "Paneer Biryani", "quantity": 10,
+                                   "city": "Pune", "budget": 400, "items": []}})
+    assert "10 × Paneer Biryani" in output["text"]
+    assert "Pune" in output["text"] and "₹400" in output["text"]
+    assert "cart is unchanged" in output["text"]
+    assert "keep the requested quantity" in output["text"]
+    assert "different total budget" in output["text"]
+    assert output["recommendations"] == []
+
+
+def test_unavailable_named_request_distinguishes_eligible_alternatives():
+    candidate = {"dish": {"id": "D1", "name": "Paneer Pulao", "price_rupees": 184},
+                 "restaurant": {"id": "R1"}, "eta_minutes": 24}
+    output = safe_result({"ok": False, "code": "NO_MATCHING_DISH",
+                          "data": {"requested_dish": "Paneer Biryani", "quantity": 2,
+                                   "city": "Pune", "budget": 400,
+                                   "items": [candidate], "has_more": False}})
+    assert "couldn't match 2 × Paneer Biryani" in output["text"]
+    assert "options meet the current constraints" in output["text"]
+    assert "cart is unchanged" in output["text"]
+    assert output["recommendations"][0]["dish_id"] == "D1"
+
+
 def test_message_contract_rejects_unknown_fields():
     try:
         MessageInput.model_validate({"text": "Add food", "request_id": "request-1", "user_id": "victim"})

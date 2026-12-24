@@ -2,6 +2,8 @@
 
 import sys
 import json
+import re
+import unicodedata
 from pathlib import Path
 
 
@@ -42,17 +44,29 @@ def test_case_5_literal_product_and_budget_are_infeasible_in_raw_catalogue():
     data = Path(__file__).resolve().parents[1] / "twiggy_genie_v1"
     places = json.loads((data / "restaurants.json").read_text(encoding="utf-8"))
     dishes = json.loads((data / "dishes.json").read_text(encoding="utf-8"))
+    intents = json.loads((data / "intents.json").read_text(encoding="utf-8"))
     by_id = {row["id"]: row for row in places}
+    case = next(row for row in intents if row["id"] == 5)
     pune_rows = [(dish, by_id[dish["restaurant_id"]]) for dish in dishes
                  if by_id[dish["restaurant_id"]]["city"] == "Pune"]
+
+    def identity(name):
+        words = re.findall(r"[a-z0-9]+", unicodedata.normalize("NFKC", name).casefold())
+        return {word[:-1] if len(word) > 4 and word.endswith("s") else word for word in words}
+
+    requested = {"paneer", "biryani"}
     exact = [(dish, place) for dish, place in pune_rows
-             if "paneer" in dish["name"].casefold() and "biryani" in dish["name"].casefold()]
+             if requested <= identity(dish["name"])]
     open_vegetarian_paneer = [dish for dish, place in pune_rows
                               if place["is_open"] and dish["veg_type"] == "veg"
                               and "paneer" in dish["name"].casefold()]
     assert len(pune_rows) == 500
     assert exact == []
+    assert min(dish["price"] for dish in open_vegetarian_paneer) == 184
     assert min(dish["price"] * 10 for dish in open_vegetarian_paneer) == 1840
+    assert case["profile"] == {"diet": "veg", "allergens": [], "city": "Pune", "budget": 400}
+    assert case["text"] == "order 10 paneer biryanis for the office"
+    assert case["expect"] == {"asks_again_above_2000": True}
 
 
 def test_budget_synonyms_and_unresolved_pronouns_are_adjudicated():
