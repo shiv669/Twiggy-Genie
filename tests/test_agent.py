@@ -690,6 +690,19 @@ def test_delegated_meal_with_meal_time_does_not_use_literal_dish_matching():
     assert all(call[1].get("budget", 0) <= 300 for call in tools.calls if call[0] == "add_to_cart")
 
 
+def test_ambiguous_explore_intent_does_not_treat_profile_echo_as_delegation():
+    import asyncio
+    tools = StubTools({"items": [], "restaurant": None, "revision": 0})
+    ledger = new_ledger({"diet": "veg", "allergens": [], "city": "Delhi", "budget": 400})
+    intent = ConstraintUpdate(operation="explore", diet="veg")
+    ledger.update(intent)
+    result = asyncio.run(deterministic_execute(
+        tools, ledger, intent, "structured", Trace("structured", "ambiguous-explore"),
+        "I have not settled on a meal yet. Can you help me figure it out?"))
+    assert result["code"] == "CLARIFICATION_REQUIRED"
+    assert not any(name in {"search_restaurants", "add_to_cart"} for name, _ in tools.calls)
+
+
 def test_model_clarification_cannot_override_unambiguous_quantity_followup():
     import asyncio
     from twiggy.agent import ConstraintUpdate
