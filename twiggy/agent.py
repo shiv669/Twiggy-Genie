@@ -364,6 +364,20 @@ def _ground_category_intent(intent, ledger, raw_text, trace):
                                      "selection_policy": "choose_for_me"})
 
 
+def _ground_dish_identity(intent, ledger, raw_text, trace):
+    preference = intent.dish_preference
+    if not preference or catalogue_category_for_request(preference, raw_text):
+        return intent
+    requested_terms = catalogue_request_terms(preference)
+    user_terms = catalogue_request_terms(raw_text)
+    if requested_terms and requested_terms.issubset(user_terms):
+        return intent
+    ledger.current.pop("dish_preference", None)
+    trace.event("ungrounded_dish_identity_ignored", model_terms=len(requested_terms),
+                request_terms=len(user_terms))
+    return intent.model_copy(update={"dish_preference": None})
+
+
 def explicitly_read_only(text):
     """Protect comparison turns from accidental tool-selected cart edits."""
     latest = re.split(r"(?:^|\n)(?:User )?Turn \d+:\s*", text or "")[-1]
@@ -424,7 +438,8 @@ _CATALOGUE_MENTION_IGNORED = {"a", "an", "the", "and", "or", "to", "for", "me", 
                "eta", "tasty", "good", "nice", "great", "best", "any", "would", "could", "fit", "fits", "that", "profile",
                "lunch", "dinner", "breakfast", "snack", "office", "team", "family", "guest", "guests",
                "people", "serving", "servings", "healthy", "light", "filling", "comforting", "quick",
-               "arrive", "arrival", "make",
+               "arrive", "arrival", "make", "eat", "eating", "but", "sure", "what", "with",
+               "surprise", "feel", "like", "today",
                "zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten",
                "eleven", "twelve", "thirteen", "fourteen", "fifteen", "sixteen", "seventeen", "eighteen",
                "nineteen", "twenty", "milk", "dairy", "egg", "eggs", "soy", "gluten", "wheat", "sesame",
@@ -908,6 +923,7 @@ def is_generic_dish_label(value):
 
 async def deterministic_execute(tools, ledger, intent, strategy, trace, user_text=""):
     intent = _ground_category_intent(intent, ledger, user_text, trace)
+    intent = _ground_dish_identity(intent, ledger, user_text, trace)
     if explicitly_read_only(user_text):
         trace.event("read_only_execution_gate", operation=intent.operation)
         return await search_candidates(tools, ledger, limit=30)

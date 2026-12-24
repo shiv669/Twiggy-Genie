@@ -714,7 +714,7 @@ def test_session_model_delegation_cannot_select_for_vague_quality_request(monkey
     session = Session.create(client, None, "unused", "selective",
         {"diet": "veg", "allergens": [], "city": "Delhi", "budget": 400}, "vague-shop")
     monkeypatch.setattr("twiggy.agent.extract_intent", lambda *_: ConstraintUpdate(
-        operation="shop", selection_policy="choose_for_me"))
+        operation="shop", selection_policy="choose_for_me", dish_preference="Eat But Sure What"))
 
     result = asyncio.run(session.turn("something nice"))
 
