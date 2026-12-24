@@ -1,0 +1,95 @@
+{
+  "evidence_type": "phase10f_release_and_edge_acceptance",
+  "observed_at_utc": "2026-12-24",
+  "active_release": {
+    "lightsail_version": 27,
+    "api_source_commit": "3c9ff19",
+    "web_image_reused_from": "cc922ed"
+  },
+  "inference_capacity": {
+    "provider": "vercel_gateway",
+    "model": "nvidia/nemotron-3.5-super-vl",
+    "gateway_balance_usd": 4.98427561,
+    "balance_observation": "authenticated credits API queried during Phase 10F on 2026-12-24 UTC; response supplied no independent observation timestamp",
+    "account_pay_as_you_go_and_auto_top_up": "not verified by credits API",
+    "effective_daily_limits": {
+      "requests": 500,
+      "estimated_tokens": 300000,
+      "gateway_microdollars": 100000,
+      "cloudflare_neurons": 8000
+    },
+    "reported_counters": {
+      "requests": 46,
+      "estimated_tokens": 295916,
+      "gateway_microdollars": 65410,
+      "cloudflare_neurons": 0
+    },
+    "rejected_attempt": {
+      "predicate": "estimated_tokens",
+      "additional_estimated_tokens": 6401,
+      "additional_gateway_microdollars": 1416,
+      "provider_contacted": false,
+      "reservation_created": false,
+      "cart_mutation": false
+    },
+    "accounting_note": "Estimated tokens are serialized request bytes plus bounded output allowance; they are not provider-reported token usage.",
+    "public_inference_run_this_phase": false
+  },
+  "scheduled_evaluation": {
+    "task": "TwiggyGenie-Phase10D-OfficialPublicEvaluation",
+    "state": "Ready, not executed",
+    "next_run_ist": "2026-12-25T05:35:00+05:30",
+    "duplicate_run_cancelled": false
+  },
+  "public_non_inference_checks": {
+    "homepage_status": 200,
+    "health_status": 200,
+    "readiness_status": 200,
+    "mcp_without_bearer_status": 401,
+    "hsts_present": true,
+    "csp_present": true
+  },
+  "local_regressions": {
+    "agent_language_genie_group_inference_budget": {
+      "passed": 94,
+      "failed": 0,
+      "note": "Ran before progressive stale-cart correction was added."
+    },
+    "phase2_disposable_postgresql": {
+      "passed": 20,
+      "failed": 0,
+      "includes": [
+        "progressive removal from a diet-invalid cart",
+        "checkout remains blocked until remaining violation is removed",
+        "adding to an invalid cart rejected",
+        "lowering quantity under a reduced budget"
+      ]
+    },
+    "language_and_budget_unit_tests": {
+      "passed": 23,
+      "failed": 0,
+      "includes": [
+        "generic no-nuts restriction maps to both catalogue labels",
+        "coordinated peanut and tree-nut negation",
+        "existing mixed-language constraints",
+        "budget reservation unit tests"
+      ]
+    },
+    "tracking_boundary_checks": {
+      "result": "passed",
+      "details": "Cancellation before the boundary succeeds; at and after the boundary it is rejected; cancelled status does not advance; repeated cancellation is rejected."
+    }
+  },
+  "official_evaluation": {
+    "attempted": 0,
+    "published_score": null,
+    "independent_score": null,
+    "reason": "Public Genie admission rejects inference on estimated_tokens before provider contact."
+  },
+  "changes": {
+    "commit": "e8b4e31",
+    "subject": "Allow safe recovery of invalid carts and preserve nut restrictions",
+    "pushed_to": "main",
+    "deployment_status": "not deployed"
+  }
+}
