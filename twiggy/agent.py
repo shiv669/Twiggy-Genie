@@ -311,7 +311,7 @@ def specific_selection_request(intent, text):
         or ((intent.max_spice is not None or intent.spice_preference) and
             re.search(r"\b(?:spicy|spice|mild|hot|less spicy|more spicy)\b", text))
         or re.search(r"\b(?:vegetarian|vegan|jain|eggetarian|non[- ]?veg)\b", text)
-        or re.search(r"\b(?:breakfast|lunch|dinner|snack|dessert)\b", text)
+        or re.search(r"\b(?:get|order|buy|find|add|serve|bring)\b.{0,36}\b(?:breakfast|lunch|dinner|snack)\b", text)
         or facts.diet is not None or facts.budget_rupees is not None or bool(facts.allergens)
         or facts.max_eta_minutes is not None or facts.spice_preference is not None
     )
@@ -439,7 +439,8 @@ _CATALOGUE_MENTION_IGNORED = {"a", "an", "the", "and", "or", "to", "for", "me", 
                "lunch", "dinner", "breakfast", "snack", "office", "team", "family", "guest", "guests",
                "people", "serving", "servings", "healthy", "light", "filling", "comforting", "quick",
                "arrive", "arrival", "make", "eat", "eating", "but", "sure", "what", "with",
-               "surprise", "feel", "like", "today",
+               "surprise", "feel", "like", "today", "do", "does", "did", "know", "about",
+               "undecided", "craving", "crave", "hungry", "unsure", "maybe", "thinking",
                "zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten",
                "eleven", "twelve", "thirteen", "fourteen", "fifteen", "sixteen", "seventeen", "eighteen",
                "nineteen", "twenty", "milk", "dairy", "egg", "eggs", "soy", "gluten", "wheat", "sesame",

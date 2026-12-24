@@ -707,20 +707,22 @@ def test_cloudflare_intent_schema_covers_every_validated_field():
     assert INTENT_SCHEMA["properties"]["selection_policy"]["enum"] == ["choose_for_me", "ask_me", None]
 
 
-def test_session_model_delegation_cannot_select_for_vague_quality_request(monkeypatch):
+def test_session_model_delegation_cannot_select_for_vague_request(monkeypatch):
     import asyncio
     candidate = _catalogue_fixture("Delhi", lambda dish: dish["veg_type"] == "veg")
-    client = CatalogueBackedClient(candidate)
-    session = Session.create(client, None, "unused", "selective",
-        {"diet": "veg", "allergens": [], "city": "Delhi", "budget": 400}, "vague-shop")
-    monkeypatch.setattr("twiggy.agent.extract_intent", lambda *_: ConstraintUpdate(
-        operation="shop", selection_policy="choose_for_me", dish_preference="Eat But Sure What"))
+    for request, invented_identity in (("something nice", "Eat But Sure What"),
+                                       ("I am undecided about dinner", "Undecided Dinner")):
+        client = CatalogueBackedClient(candidate)
+        session = Session.create(client, None, "unused", "selective",
+            {"diet": "veg", "allergens": [], "city": "Delhi", "budget": 400}, "vague-shop")
+        monkeypatch.setattr("twiggy.agent.extract_intent", lambda *_, name=invented_identity: ConstraintUpdate(
+            operation="shop", selection_policy="choose_for_me", dish_preference=name))
 
-    result = asyncio.run(session.turn("something nice"))
+        result = asyncio.run(session.turn(request))
 
-    assert result["code"] == "CLARIFICATION_REQUIRED"
-    assert client.cart["revision"] == 1 and client.cart["items"] == []
-    assert not any(name == "add_to_cart" for name, _ in client.calls)
+        assert result["code"] == "CLARIFICATION_REQUIRED"
+        assert client.cart["revision"] == 1 and client.cart["items"] == []
+        assert not any(name == "add_to_cart" for name, _ in client.calls)
 
 
 def test_category_requests_use_source_cuisine_metadata_and_keep_constraints():
