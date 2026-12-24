@@ -61,7 +61,10 @@ $plugin = Join-Path $projectRoot 'tools\lightsailctl.exe'
 if (-not (Test-Path -LiteralPath $plugin)) { throw 'Official Lightsail image plugin is unavailable' }
 $env:PATH = (Split-Path $plugin) + [IO.Path]::PathSeparator + $env:PATH
 
-& docker build --tag $imageLocal . 2>&1 | Out-Null
+$nativePreference = $PSNativeCommandUseErrorActionPreference
+$PSNativeCommandUseErrorActionPreference = $false
+docker build --tag $imageLocal . > $null 2> $null
+$PSNativeCommandUseErrorActionPreference = $nativePreference
 if ($LASTEXITCODE -ne 0) { throw 'Twiggy API image build failed' }
 $images = aws lightsail get-container-images --region $region --service-name $serviceName --output json 2>$null | ConvertFrom-Json
 if ($LASTEXITCODE -ne 0) { throw 'Twiggy image registry inspection failed' }
