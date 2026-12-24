@@ -104,7 +104,16 @@
       "%TEMP%/twiggy-phase10f-public/public-review.png",
       "%TEMP%/twiggy-phase10f-public/public-order-placed.png",
       "%TEMP%/twiggy-phase10f-public/public-order-mobile-360.png"
-    ]
+    ],
+    "fresh_mobile_account": {
+      "signup": true,
+      "viewport_width": 360,
+      "cart_sheet_default": "hidden",
+      "composer_visible": true,
+      "composer_bottom_within_viewport": true,
+      "horizontal_overflow": false,
+      "screenshot": "%TEMP%/twiggy-phase10f-public/mobile-default.png"
+    }
   },
   "security_checks": {
     "current_root_env_values_exact_match_tracked_files": false,
