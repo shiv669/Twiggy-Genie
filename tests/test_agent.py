@@ -76,6 +76,50 @@ def test_catalogue_mention_guard_keeps_named_dish_over_unrelated_candidate():
     assert {item["dish"]["name"] for item in result} == {"Masala Dosa", "Plain Dosa"}
 
 
+def test_catalogue_mention_requires_all_named_product_terms():
+    choices = [
+        {"dish": {"name": "Chilli Paneer (Regular)"}},
+        {"dish": {"name": "Paneer Biryani"}},
+    ]
+    result = catalogue_mentions("Order ten paneer biryanis for the office", choices)
+    assert [row["dish"]["name"] for row in result] == ["Paneer Biryani"]
+
+
+def test_missing_named_dish_never_falls_back_to_unrelated_delegated_candidate():
+    import asyncio
+
+    chilli = item("D-CHILLI", "R-ONE", 341, 26, 4.2)
+    chilli["dish"]["name"] = "Chilli Paneer (Regular)"
+
+    class Pages:
+        def __init__(self):
+            self.calls = []
+
+        async def call_tool(self, name, args):
+            self.calls.append((name, dict(args)))
+            if name == "search_restaurants":
+                data = {"items": [chilli], "total_count": 1, "offset": 0,
+                        "has_more": False, "rejection_reason": None}
+            else:
+                raise AssertionError(f"unexpected mutation or read: {name}")
+            return SimpleNamespace(is_error=False,
+                structured_content={"ok": True, "code": "OK", "data": data})
+
+    async def check():
+        ledger = new_ledger({"diet": "veg", "allergens": [], "city": "Pune", "budget": 400})
+        trace = Trace("structured", "missing named dish")
+        client = Pages()
+        result = await deterministic_execute(MCPTools(client, trace, ledger), ledger,
+            ConstraintUpdate(operation="shop"), "structured", trace,
+            "Order ten paneer biryanis for the office")
+        return client, result
+
+    client, result = asyncio.run(check())
+    assert not result["ok"]
+    assert result["code"] == "NO_MATCHING_DISH"
+    assert not any(name == "add_to_cart" for name, _ in client.calls)
+
+
 def test_structured_execution_resolves_omitted_dish_from_bounded_catalogue_pages():
     import asyncio
 

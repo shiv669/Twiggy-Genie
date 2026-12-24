@@ -362,26 +362,46 @@ def dish_name_matches(preference, name):
     return bool(terms) and all(re.search(r"\b" + re.escape(word) + r"\b", dish) for word in terms)
 
 
-def catalogue_mentions(text, items):
-    ignored = {"a", "an", "the", "and", "or", "to", "for", "me", "my", "please", "find",
+_CATALOGUE_MENTION_IGNORED = {"a", "an", "the", "and", "or", "to", "for", "me", "my", "please", "find",
                "want", "get", "give", "show", "add", "place", "cart", "one", "another", "exactly",
                "something", "anything", "food", "meal", "dish", "item", "choose", "pick", "order",
                "under", "below", "within", "rupee", "rupees", "rs", "budget", "spending", "limit",
                "cap", "veg", "vegetarian", "jain", "eggetarian", "nonveg", "peanut", "peanuts",
                "groundnut", "groundnuts", "without", "not", "no", "free", "of", "spicy", "hot",
                "mild", "medium", "less", "more", "minutes", "minute", "mins", "min", "delivery",
-               "eta", "tasty", "good", "nice", "great", "best", "any", "would", "could", "fit", "fits", "that", "profile"}
-    wanted = set(re.findall(r"[a-z]+", normalize_request(text).text)) - ignored
-    scored = []
+               "eta", "tasty", "good", "nice", "great", "best", "any", "would", "could", "fit", "fits", "that", "profile",
+               "lunch", "dinner", "breakfast", "snack", "office", "team", "family", "guest", "guests",
+               "people", "serving", "servings", "healthy", "light", "filling", "comforting", "quick",
+               "zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten",
+               "eleven", "twelve", "thirteen", "fourteen", "fifteen", "sixteen", "seventeen", "eighteen",
+               "nineteen", "twenty", "milk", "dairy", "egg", "eggs", "soy", "gluten", "wheat", "sesame",
+               "shellfish", "fish", "tree", "nuts", "nut", "mustard", "sulfite", "sulphite"}
+
+
+def _catalogue_term_form(word):
+    if word.endswith("ies") and len(word) > 4:
+        return word[:-3] + "y"
+    if word.endswith("s") and not word.endswith("ss") and len(word) > 3:
+        return word[:-1]
+    return word
+
+
+def catalogue_request_terms(text):
+    return {_catalogue_term_form(word) for word in re.findall(
+        r"[a-z]+", normalize_request(text).text)} - _CATALOGUE_MENTION_IGNORED
+
+
+def catalogue_mentions(text, items):
+    wanted = catalogue_request_terms(text)
+    matched = []
     for item in items:
-        title = set(re.findall(r"[a-z]+", item.get("dish", {}).get("name", "").casefold()))
-        score = len(wanted & title)
-        if score:
-            scored.append((score, item))
-    if not scored:
-        return []
-    highest = max(score for score, _ in scored)
-    return [item for score, item in scored if score == highest]
+        title = {_catalogue_term_form(word) for word in re.findall(
+            r"[a-z]+", item.get("dish", {}).get("name", "").casefold())}
+        # A partial title overlap is not an authorized substitution. Require all
+        # recognizable request terms to be present in the selected catalogue name.
+        if wanted and wanted.issubset(title):
+            matched.append(item)
+    return matched
 
 
 def candidate_score(item, requirements):
@@ -986,7 +1006,8 @@ async def deterministic_execute(tools, ledger, intent, strategy, trace, user_tex
     if (intent.operation in ("shop", "other") and not intent.requested_items and not intent.basket_size and
             not any(value is not None for value in (
                 intent.dish_preference, intent.cuisine, intent.restaurant_preference,
-                intent.spice_preference, intent.max_spice, intent.max_eta_minutes))):
+                intent.spice_preference, intent.max_spice, intent.max_eta_minutes)) and
+            not catalogue_request_terms(user_text)):
         if intent.selection_policy != "choose_for_me":
             return {"ok": True, "code": "CLARIFICATION_REQUIRED", "data": {
                 "question": "What kind of dish or cuisine would you like?"}}
@@ -995,15 +1016,7 @@ async def deterministic_execute(tools, ledger, intent, strategy, trace, user_tex
     normalized_words = set(re.findall(r"[a-z]+", normalize_request(user_text).text))
     delegated_choice = (intent.selection_policy == "choose_for_me" and
                         not intent.dish_preference and not intent.requested_items)
-    mention_mode = not wanted and bool(normalized_words - {
-        "a", "an", "the", "and", "or", "to", "for", "me", "my", "please", "find", "want",
-        "get", "give", "show", "add", "place", "cart", "one", "another", "exactly", "something", "anything",
-        "food", "meal", "dish", "item", "choose", "pick", "order", "under", "below", "within",
-        "rupee", "rupees", "rs", "budget", "spending", "limit", "cap", "veg", "vegetarian", "jain",
-        "eggetarian", "nonveg", "peanut", "peanuts", "groundnut", "groundnuts", "without", "not", "no",
-        "free", "of", "spicy", "hot", "mild", "medium", "less", "more", "minutes", "minute", "mins",
-        "min", "delivery", "eta", "tasty", "good", "nice", "great", "best", "any", "would", "could", "fit",
-        "fit", "fits", "that", "profile"})
+    mention_mode = not wanted and bool(catalogue_request_terms(user_text))
     delegated_candidates = []
     for page in range(30 if mention_mode else 5):
         searched = await search_candidates(tools, ledger, limit=100, offset=page * 100)
@@ -1020,7 +1033,7 @@ async def deterministic_execute(tools, ledger, intent, strategy, trace, user_tex
         exhausted = bool(payload.get("has_more"))
         if records or not exhausted:
             break
-    if not records and delegated_choice:
+    if not records and delegated_choice and not mention_mode:
         records = delegated_candidates
     if not records:
         if mention_mode and not exhausted:
