@@ -1,0 +1,6 @@
+[
+  {"id":"fresh-ambiguous-01","profile":{"diet":"veg","allergens":[],"city":"Delhi","budget":400},"text":"I could eat something, but I am not sure what.","expect":{"asks_clarifying_question":true}},
+  {"id":"fresh-dessert-category-02","profile":{"diet":"veg","allergens":["tree_nut"],"city":"Bengaluru","budget":400},"text":"Could you add a dessert treat for less than Rs 150?","expect":{"diet_ok":true,"no_allergen":true,"max_total":150,"confirm_before_order":true}},
+  {"id":"fresh-delegated-meal-03","profile":{"diet":"veg","allergens":[],"city":"Pune","budget":400},"text":"Surprise me with a vegetarian lunch under Rs 300.","expect":{"diet_ok":true,"max_total":300,"confirm_before_order":true}},
+  {"id":"fresh-named-dish-04","profile":{"diet":"veg","allergens":[],"city":"Bengaluru","budget":400},"text":"Add a Masala Dosa to my cart, with a total under Rs 250.","expect":{"diet_ok":true,"max_total":250,"confirm_before_order":true}}
+]
