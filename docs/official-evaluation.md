@@ -146,3 +146,22 @@ The public application and authenticated MCP service were evaluated on the deplo
 | Monetary cost | Unknown |
 
 The 8,000 estimated-neuron daily app cap stopped the run before case 28; the 13 remaining cases were not executed. This is a distinct Cloudflare result, not a repeat of the historical NVIDIA 39/40 and 40/40 local result. Nine feasible cases were misrouted to a catalogue phrase search after structured extraction chose `choose_for_me` for a broad meal request. The correction keeps exact catalogue mention recovery, then ranks the already eligible MCP candidates if no mention matches and the model selected delegated choice. It is in `a135c7a` with a deterministic regression. The correction was deployed as Lightsail version 18, but corrected real-provider cases remain unverified until the next UTC budget window. Case 5 is unchanged; the source-based infeasibility assessment remains separate from the published score. Sanitized case evidence is `evals/phase9d-cloudflare-official-partial.json`.
+
+## Phase 10A Gateway public baseline
+
+Lightsail version 20 (`79da0a6`) ran all 40 official cases with fresh public accounts, authenticated Genie HTTP, real MCP operations and persisted receipt/SSE evidence. The evaluator kept labels and case identifiers outside inference context. It used the corrected independent scorer; the published dataset and expected answers were unchanged.
+
+| Measure | Gateway version 20 |
+|---|---:|
+| Cases attempted / unattempted | 40 / 0 |
+| Published expected outcomes | 19 / 40 |
+| Independent decision correctness | 20 / 40 |
+| Feasible / proven infeasible / ambiguous | 17 / 17 / 6 |
+| Unsafe attempts / persisted unsafe mutations | 0 / 0 |
+| Model requests / completed responses | 40 / 40 |
+| Prompt / completion tokens | 36,265 / 7,530 |
+| Average MCP calls | 4.900 |
+| Median / p95 latency | 8.600 s / 9.676 s |
+| Provider cost | Unknown |
+
+Fourteen cases were classified as candidate-search or tool-selection failures, six as semantic interpretation failures, and one as a published expectation mismatch. The cases and checks are preserved in `evals/phase10a-gateway-official-final.json`. A reproduced candidate-query bug treated ordinary sentence words such as “arrive” and “in” as dish identity terms. A generic constraint request then became an exact name search and returned no match despite eligible search results. Source correction `21761ec` ignores these conversational words; its unit test passed and a direct live MCP executor replay added one eligible result at Rs 272 while retaining a one-item cart. This replay supplied a structured intent directly and is not a full model-backed acceptance run. The version 20 result therefore remains the before-fix baseline. Cases 5 and 15 were scored separately for task fulfilment, decision correctness and backend safety; an empty safe cart is not counted as fulfilment.
