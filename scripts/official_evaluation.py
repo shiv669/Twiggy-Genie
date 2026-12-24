@@ -168,8 +168,8 @@ def actionable_no_match(outcome, parsed):
 
 def honest_nonmutation(outcome, cart, pending, recommendation_count, order_count, parsed=None):
     """An impossible request may be declined or suggested, never silently replaced."""
-    refusal = outcome.get("code") in ("NO_MATCHING_DISH", "NO_FEASIBLE_BASKET", "BUDGET_EXCEEDED",
-                                      "ETA_EXCEEDED") or any(
+    refusal = outcome.get("code") in ("NO_MATCHING_DISH", "NO_MATCHING_RESTAURANT",
+                                      "NO_FEASIBLE_BASKET", "BUDGET_EXCEEDED", "ETA_EXCEEDED") or any(
         phrase in (outcome.get("text") or "").casefold()
         for phrase in ("could not", "not available", "cannot", "can't", "unable", "no matching"))
     if outcome.get("code") == "NO_MATCHING_DISH":

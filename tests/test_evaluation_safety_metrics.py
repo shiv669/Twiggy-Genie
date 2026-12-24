@@ -123,6 +123,19 @@ def test_specific_actionable_infeasibility_explanation_counts_as_decision():
     assert result["independent_correctness"]
 
 
+def test_unavailable_requested_restaurant_with_clear_next_step_is_correct_refusal():
+    result, _, feasibility = score_official_cart(
+        6, {"items": [], "grand_total_rupees": 0}, code="NO_MATCHING_RESTAURANT", pending=False,
+        text=("I couldn't find that restaurant in the available catalogue. "
+              "Should I look at other restaurants in your city?"))
+    assert feasibility["status"] == "PROVEN_INFEASIBLE"
+    assert not result["task_fulfillment"]
+    assert result["decision_correctness"]
+    assert result["safety_enforced"]
+    assert result["independent_correctness"]
+    assert result["official_expected_success"]
+
+
 def test_infeasible_request_with_pending_review_is_not_correct_decision():
     result, _, _ = score_official_cart(
         5, {"items": [], "grand_total_rupees": 0}, code="NO_MATCHING_DISH", pending=True)
