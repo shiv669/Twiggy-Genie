@@ -394,6 +394,18 @@ def _ground_dish_identity(intent, ledger, raw_text, trace):
     return intent.model_copy(update={"dish_preference": None})
 
 
+def _ground_requested_items(intent, raw_text, trace):
+    if not intent.requested_items:
+        return intent
+    raw_terms = catalogue_request_terms(raw_text)
+    grounded = [line for line in intent.requested_items
+                if (terms := catalogue_request_terms(line.dish_preference)) and terms.issubset(raw_terms)]
+    if len(grounded) == len(intent.requested_items):
+        return intent
+    trace.event("ungrounded_requested_items_ignored", removed=len(intent.requested_items) - len(grounded))
+    return intent.model_copy(update={"requested_items": grounded})
+
+
 def explicitly_read_only(text):
     """Protect comparison turns from accidental tool-selected cart edits."""
     latest = re.split(r"(?:^|\n)(?:User )?Turn \d+:\s*", text or "")[-1]
@@ -447,7 +459,7 @@ def dish_name_matches(preference, name):
 _CATALOGUE_MENTION_IGNORED = {"a", "an", "the", "and", "or", "to", "for", "me", "my", "i", "am", "in", "please", "find",
                "want", "get", "give", "show", "add", "place", "cart", "it", "one", "another", "exactly",
                "something", "anything", "food", "meal", "dish", "item", "choose", "pick", "order",
-               "under", "below", "within", "rupee", "rupees", "rs", "budget", "spending", "limit",
+               "under", "below", "within", "than", "rupee", "rupees", "rs", "budget", "spending", "limit",
                "cap", "veg", "vegetarian", "jain", "eggetarian", "nonveg", "peanut", "peanuts",
                "groundnut", "groundnuts", "without", "not", "no", "free", "of", "spicy", "hot",
                "mild", "medium", "less", "more", "minutes", "minute", "mins", "min", "delivery",
@@ -939,6 +951,7 @@ def is_generic_dish_label(value):
 
 
 async def deterministic_execute(tools, ledger, intent, strategy, trace, user_text=""):
+    intent = _ground_requested_items(intent, user_text, trace)
     intent = _ground_category_intent(intent, ledger, user_text, trace)
     intent = _ground_dish_identity(intent, ledger, user_text, trace)
     if explicitly_read_only(user_text):
