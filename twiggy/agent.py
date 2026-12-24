@@ -300,8 +300,11 @@ def specific_selection_request(intent, text):
                  r"\b(?:my usual|same as (?:last time|before)|repeat (?:that|my order))\b", text):
         return True
     facts = normalize_request(text)
+    terms = catalogue_request_terms(text)
+    food_words = catalogue_food_terms()
     return bool(
-        catalogue_request_terms(text)
+        terms.intersection(food_words)
+        or (terms and explicit_purchase_action(text))
         or catalogue_cuisine_in_text(text)
         or (intent.cuisine and intent.cuisine.casefold() in text)
         or (intent.budget is not None and re.search(r"(?:₹|rs\.?\s*|rupees?\s*)\s*\d|\b(?:under|below|less than|budget)\s*\d", text))
@@ -331,6 +334,17 @@ def catalogue_cuisine_labels():
     except (OSError, json.JSONDecodeError):
         return ()
     return tuple(sorted({row["cuisine"] for row in rows if isinstance(row.get("cuisine"), str)}))
+
+
+@lru_cache(maxsize=1)
+def catalogue_food_terms():
+    source = Path(__file__).resolve().parents[1] / "twiggy_genie_v1" / "dishes.json"
+    try:
+        rows = json.loads(source.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return frozenset()
+    return frozenset(_catalogue_term_form(word) for row in rows
+                     for word in re.findall(r"[a-z]+", row.get("name", "").casefold()))
 
 
 def _category_key(value):
@@ -370,7 +384,9 @@ def _ground_dish_identity(intent, ledger, raw_text, trace):
         return intent
     requested_terms = catalogue_request_terms(preference)
     user_terms = catalogue_request_terms(raw_text)
-    if requested_terms and requested_terms.issubset(user_terms):
+    supported_identity = bool(requested_terms.intersection(catalogue_food_terms()))
+    explicitly_named = explicit_purchase_action(raw_text)
+    if requested_terms and requested_terms.issubset(user_terms) and (supported_identity or explicitly_named):
         return intent
     ledger.current.pop("dish_preference", None)
     trace.event("ungrounded_dish_identity_ignored", model_terms=len(requested_terms),

@@ -618,7 +618,7 @@ def test_explicit_total_quantity_overrides_model_default_for_a_named_dish():
     intent = ConstraintUpdate(operation="shop", requested_items=[{"dish_preference": "D1", "quantity": 1}],
                               quantity=9, quantity_mode="set")
     asyncio.run(deterministic_execute(tools, ledger, intent, "structured",
-                                      Trace("structured", "quantity"), "exactly nine servings of D1"))
+                                      Trace("structured", "quantity"), "Order exactly nine servings of D1"))
     mutation = next(arguments for name, arguments in tools.calls if name == "add_to_cart")
     assert mutation["quantity"] == 9
 
@@ -711,7 +711,8 @@ def test_session_model_delegation_cannot_select_for_vague_request(monkeypatch):
     import asyncio
     candidate = _catalogue_fixture("Delhi", lambda dish: dish["veg_type"] == "veg")
     for request, invented_identity in (("something nice", "Eat But Sure What"),
-                                       ("I am undecided about dinner", "Undecided Dinner")):
+                                       ("I am undecided about dinner", "Undecided Dinner"),
+                                       ("Can you help me find something good?", "Help Find Something Good")):
         client = CatalogueBackedClient(candidate)
         session = Session.create(client, None, "unused", "selective",
             {"diet": "veg", "allergens": [], "city": "Delhi", "budget": 400}, "vague-shop")
