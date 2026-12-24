@@ -47,10 +47,10 @@ def effective_daily_limits(now=None):
         "GENIE_DAILY_GATEWAY_MICRODOLLAR_BUDGET", "100000", 100000)
     if _temporary_window_active(now):
         tokens = _bounded_setting(
-            "GENIE_TEMPORARY_EVALUATION_TOKEN_BUDGET", str(tokens), 1000000)
+            "GENIE_TEMPORARY_EVALUATION_TOKEN_BUDGET", str(tokens), 1300000)
         gateway_microdollars = _bounded_setting(
             "GENIE_TEMPORARY_EVALUATION_GATEWAY_MICRODOLLAR_BUDGET",
-            str(gateway_microdollars), 240000)
+            str(gateway_microdollars), 320000)
     return requests, tokens, neurons, gateway_microdollars
 
 
