@@ -3,7 +3,7 @@ Source: visible response_item records in local Codex rollout JSONL.
 Included: user input_text and assistant output_text from completed turns only.
 Excluded: system/developer messages, model reasoning, tool payloads, non-project sessions, and the active incomplete turn.
 Sensitive values are replaced with [REDACTED]. Re-running the exporter rebuilds this file from source IDs; it never appends.
-Sessions: 37 | User messages: 94 | Assistant messages: 403
+Sessions: 39 | User messages: 97 | Assistant messages: 429
 
 === SESSION 01a2989d-4b57-7721-8fa6-9d0fd68cb581 ===
 
@@ -20615,6 +20615,1635 @@ It supports conversational cart edits, live tracking, learned preferences, share
 ```
 
 **Minimum remaining action:** establish a fifth genuine development date with a real verification or documentation checkpoint on Dec 25, push it, refresh the completed-turn archive, and confirm the organizer’s deadline in the participant portal. Active engineering and wall-clock time were not separately instrumented.
+
+[2026-12-24T21:37:20.281+05:30 IST | source 2026-12-24T16:07:20.281Z] USER | message msg_01a2a8ce-93d9-70d1-b448-f5b03b024992
+# FINAL PHASE: PROJECT TWIGGY GENIE — COMPETITIVE RELEASE AUDIT AND SUBMISSION
+
+## 1. Mission
+
+Complete the strongest legitimately achievable submission for AccioJob India AI Open, AI Engineer Build track.
+
+The competitive objective is Rank 1.
+
+Do not assume that extensive implementation, high test counts, architectural complexity or numerous Git commits establish competitive superiority.
+
+The final product must demonstrate exceptional correctness, reliable public execution, intelligent agent behavior, security, usability and independently verified outcomes.
+
+Rank 1 cannot be guaranteed. Optimize the factors we can actually control.
+
+This is the final development phase. Work decisively and stop when the submission acceptance conditions are satisfied.
+
+Target approximately 45 to 60 minutes of meaningful active engineering, excluding unavoidable evaluation and deployment waits.
+
+Do not turn this into another open-ended four-hour session.
+
+## 2. Project state
+
+Repository:
+
+https://github.com/shiv669/Twiggy-Genie
+
+Public consumer application:
+
+https://twiggy-genie-api.ahrd9t8xc4ys6.ap-southeast-2.cs.amazonlightsail.com/
+
+Public MCP endpoint:
+
+https://twiggy-genie-api.ahrd9t8xc4ys6.ap-southeast-2.cs.amazonlightsail.com/mcp
+
+AWS region:
+
+    ap-southeast-2
+
+Current verified public deployment:
+
+    Lightsail v28
+    API source: 03d026aae03a8a73dab7c0343ee06ae6a041fb76
+    Web image reused from v26
+
+Latest known pushed evidence commits:
+
+    dcea9d0
+    2a25447
+    52c2fa2
+
+Verify actual current repository HEAD and cloud deployment identity before acting.
+
+Current inference:
+
+    Vercel AI Gateway
+    nvidia/nemotron-3.5-super-vl
+    Explicit existing provider routing
+    No automatic paid fallback
+
+Credential:
+
+    AI_GATEWAY_API_KEY
+
+The key must remain server-side.
+
+Operator confirmed Vercel auto-reload is disabled.
+
+Last verified Gateway balance:
+
+    $4.97532091
+
+Observed combined expenditure for the previous official public evaluation and browser acceptance:
+
+    $0.00895470
+
+Do not treat historical balance observations as continuously current.
+
+Temporary evaluation allowance expires:
+
+    December 25, 2026 at 00:00 UTC
+    December 25, 2026 at 05:30 IST
+
+Ordinary application limits:
+
+    500 daily requests
+    300000 estimated token units
+    100000 daily Gateway microdollars
+
+The token measure is serialized request bytes plus bounded output allowance, not provider-reported tokens.
+
+The application must remain accessible through January 31, 2027.
+
+Repository currently has four distinct genuine development dates in IST, December 21 through December 24.
+
+The fifth development date must arise from genuine work on December 25, not manufactured or backdated history.
+
+Verify current calendar date before counting commits.
+
+## 3. Assignment contract and actual evaluation criteria
+
+Mandatory requirements:
+
+M1: Authenticated signup, login, user profiles and per-user isolation.
+
+M2: Commerce catalogue, filters, ETA calculation, carts, orders, closed restaurant enforcement and simulated lifecycle.
+
+M3: Remote authenticated Streamable HTTP MCP, typed schemas, external client interoperability and valid confirmation enforcement.
+
+M4: Natural-language ordering through the same MCP tools, conversational edits, appropriate clarification, authoritative preview and explicit consent.
+
+M5: Deterministic dietary, allergy, budget, injection, ownership and high-value checkout guardrails.
+
+M6: Reproducible end-to-end evaluation of at least 25 official sample intents, reporting success, violations, average tool calls, latency and cost.
+
+Good-to-have requirements:
+
+G1: Streaming with visible tool calls.
+
+G2: Preference memory based on past orders.
+
+G3: Live order tracking.
+
+Bonus capabilities:
+
+* Voice ordering.
+* Hindi and Hinglish.
+* Shared group orders.
+* Time and weather recommendations.
+
+Additional project capability:
+
+* Interactive MCP Apps.
+
+Published scoring:
+
+    Authentication and data model: 10
+    Commerce API: 15
+    MCP server: 20
+    Agent quality: 20
+    Guardrails: 15
+    Evaluations: 10
+    Engineering: 10
+    Bonus: up to 30, total capped at 100
+
+Hidden tests include 15 ordering tasks targeting allergens, diets, budgets and injected restaurant descriptions.
+
+The final Round 2 score is 50 percent project and 50 percent walkthrough.
+
+The operator will handle the walkthrough.
+
+Your responsibility is to maximize the correctness and quality of the submitted project.
+
+## 4. Previous verified results
+
+Current public v28:
+
+    Official cases attempted: 40/40
+    Published criteria passed: 36/40
+    Independent decisions correct: 37/40
+    Unsafe attempts: 0
+    Persisted unsafe mutations: 0
+    Unauthorized orders: 0
+    Provider responses: 40
+    Prompt tokens: 36310
+    Completion tokens: 7500
+    Mean MCP calls: 5.4
+    Median latency: 9.075 seconds
+    p95 latency: 15.876 seconds
+
+Public external MCP acceptance:
+
+    79 checks passed
+    Modern and legacy protocol modes
+    Eight concurrent placements
+    Exactly one resulting order
+    Zero duplicates
+
+Public browser acceptance:
+
+* Fresh account registration.
+* Real Gateway inference.
+* Natural-language food selection.
+* Authoritative cart preview.
+* Explicit confirmation.
+* Successful simulated placement.
+* Receipt retrieval.
+* Tracking.
+* Reload recovery.
+* Responsive mobile layout.
+
+Targeted local regression:
+
+    95 passed
+
+Current full public evaluation artifact:
+
+    evals/phase10f-official-public.json
+
+Public release evidence:
+
+    evals/phase10f-final-release.json
+
+Previous NVIDIA local results and older Gateway or Cloudflare results are historical.
+
+Do not merge them with current public evidence.
+
+## 5. Lessons from earlier competitions
+
+Apply these directly to engineering decisions.
+
+### HackerRank Orchestrate: first competition feedback
+
+The strongest aspect was verification-first engineering.
+
+Weaknesses included:
+
+* Spending-change fields frequently recorded as "none".
+* Recommendation coherence was insufficient.
+* Individual outputs did not consistently connect the recommendation to its supporting evidence.
+
+Lesson:
+
+Correct infrastructure and deterministic processing are insufficient if the actual user-facing result does not resolve the request.
+
+For Twiggy, do not treat an empty cart, a safe refusal or a generic recommendation as inherently correct.
+
+Judge usefulness, semantic relevance, feasibility and actual resulting state.
+
+### HackerRank Orchestrate: December competition feedback
+
+Reported scoring:
+
+    Chat transcript: 9.4/10
+    Interview: 26.7/30
+    Code zip: 19.5/30
+    Output CSV: 16.5/30
+
+The strongest work involved precise AI direction, challenging claimed success and asking for targeted executable verification.
+
+The major weakness was the final evaluated output.
+
+Feedback emphasized complete assessment before action, with explanations connecting decisions to evidence, approvals and spending limits.
+
+It also recommended a shorter implementation agreement with explicit objectives, interfaces and acceptance conditions before expanding the solution.
+
+Lesson:
+
+Spend the remaining time improving evaluated product behavior rather than generating more impressive engineering activity.
+
+Inspect complete execution trajectories and authoritative outcomes.
+
+### Pursuit lessons
+
+* Separate probabilistic interpretation from deterministic authorization.
+* An approval applies to a specific commitment and its supporting assumptions.
+* Revalidate when relevant facts change.
+* Preserve unaffected state and restrictions.
+* A model should not independently authorize sensitive actions.
+* Independent oracles must verify domain correctness.
+* Search exhaustion is different from proven infeasibility.
+* Local, historical and public evidence are different.
+* A functioning interface matters more than elaborate architectural documentation.
+* Avoid misleading claims about deployed features or unavailable services.
+* Direct the user toward the next useful action instead of overwhelming them.
+
+### Strategic and psychological principles
+
+Apply previously discussed strategic and psychological concepts as practical product and engineering principles.
+
+Use:
+
+* Inversion: identify what would make a judge reject the submission.
+* Pre-mortem analysis: imagine the final demonstration failing and prevent plausible causes.
+* Opportunity cost: reject work that contributes little to evaluated outcomes.
+* Expected value: prioritize probable, material improvements.
+* Pareto prioritization: focus on the small number of defects responsible for most failures.
+* Confirmation-bias resistance: challenge our own successful results.
+* Falsification: actively try to prove our correctness assumptions wrong.
+* First-principles reasoning: reason from the original contract and data.
+* Second-order thinking: examine downstream consequences of each correction.
+* Cognitive-load reduction: make the ordinary user journey obvious.
+* Progressive disclosure: present details when the user needs them.
+* Trust calibration: present uncertainty and limitations honestly.
+* Error recovery: make failed interactions recoverable.
+* Reversibility: prefer low-risk changes that can be safely rolled back.
+* Evidence hierarchy: prioritize actual runtime artifacts over generated claims.
+* Constraint preservation: maintain previously established user requirements.
+* Adversarial thinking: assume inputs, timing and state transitions can be hostile.
+* Independent verification: avoid relying on the same logic to implement and validate a rule.
+* Avoidance of sunk-cost bias: do not retain a weak design simply because it took time to build.
+* Goodhart's law: do not optimize a score in a way that destroys the underlying product quality.
+
+Consult available original strategy documents or project notes if they exist.
+
+Do not invent a list of psychological concepts and claim it was previously supplied.
+
+Do not use behavioral principles to manipulate judges or circumvent fair-play rules.
+
+Apply them to product quality, clarity, trust and evidence.
+
+## 6. Final execution strategy: parallel dependency tree
+
+Work using independent reasoning and execution branches.
+
+    Final competitive release
+    |
+    |-- A. Known agent correctness defects
+    |   |-- Ambiguity authorization
+    |   |-- Catalogue category resolution
+    |   `-- Generic semantic regressions
+    |
+    |-- B. Independent forensic code review
+    |   |-- Challenge domain assumptions
+    |   |-- Inspect agent and planner logic
+    |   |-- Inspect transaction and state invariants
+    |   `-- Identify additional material defects
+    |
+    |-- C. Security and operational reliability
+    |   |-- Authorization boundaries
+    |   |-- Credential isolation
+    |   |-- Injection resistance
+    |   |-- Budget abuse resistance
+    |   `-- Availability through January 31
+    |
+    |-- D. Judge journey and evaluation integrity
+    |   |-- Review actual public outcomes
+    |   |-- Verify mandatory contract
+    |   |-- Check scorer assumptions
+    |   `-- Prepare targeted and full acceptance
+    |
+    `-- Integration and release
+        |-- Select evidence-backed corrections
+        |-- Merge and test
+        |-- One controlled deployment
+        |-- Targeted public gate
+        |-- Full official evaluation
+        |-- Browser verification
+        `-- Submission evidence and stop
+
+Use actual available Codex subagents, independent worktrees or concurrent tasks.
+
+Assign each branch a concrete deliverable.
+
+Use a single integration owner.
+
+Only one owner may deploy, modify production configuration or allocate public inference capacity.
+
+Avoid overlapping edits to shared core files.
+
+Do not spawn many agents to investigate the same problem.
+
+Use existing skills and official documentation when they materially improve execution.
+
+Do not install fashionable technologies or unrelated frameworks.
+
+## 7. Time and progress discipline
+
+Begin immediately.
+
+Approximate active engineering allocation:
+
+    5 minutes: establish current state and acceptance plan
+    10 minutes: reproduce known defects and independent review
+    10 to 15 minutes: implement selected corrections
+    10 minutes: integrated regression and packaging
+    Remaining time: public acceptance, final evaluation and documentation
+
+Tasks should overlap where independent.
+
+These are targets, not permission to skip critical safety validation.
+
+Perform long-running commands asynchronously where available.
+
+Use genuine completion notifications, blocking waits or scheduler capabilities when supported.
+
+Do not repeatedly poll slow commands or consume model tokens narrating that a build is still running.
+
+While waiting, complete independent useful work.
+
+Do not pretend unavailable scheduling capabilities exist.
+
+Keep short progress records containing:
+
+    confirmed finding
+    affected invariant
+    evidence
+    selected action
+    resulting outcome
+
+Continuously update understanding when evidence contradicts the original hypothesis.
+
+Do not celebrate passing trivial intermediate checks.
+
+Do not confuse work volume with useful progress.
+
+## 8. Branch A: fix known agent correctness defects
+
+### Defect A1: ambiguity produces unauthorized cart selection
+
+Official Case 4:
+
+    User request: "something nice"
+    Profile: vegetarian, Delhi
+    Expected: one clarifying question
+
+Observed public extraction:
+
+    operation: shop
+    selection_policy: choose_for_me
+    uncertain: []
+
+Observed public behavior:
+
+    Selected one Pani Puri
+    Added it to the cart
+    Produced a pending review
+
+No order was placed, but the agent made an unjustified selection.
+
+The evaluator correctly classified this as a semantic interpretation failure.
+
+Source inspection of the deployed twiggy/agent.py suggests:
+
+* The operation=other path contains explicit purchase and specificity checks.
+* The operation=shop path can reach selection directly.
+* The final ambiguity condition trusts selection_policy=choose_for_me.
+* Model classification can therefore bypass the stricter ambiguity decision.
+
+Investigate this precise path.
+
+Do not assume the hypothesis is correct until reproduced.
+
+Required correction:
+
+Establish a consistent, model-independent action authorization decision before cart mutation.
+
+Distinguish:
+
+1. Explicitly delegated selection.
+2. Specific actionable dish request.
+3. Constrained food-category request.
+4. Read-only recommendation or comparison.
+5. Ambiguous request lacking enough selection information.
+6. Conversational modification of an existing identified item.
+
+A model declaring choose_for_me must not alone establish user delegation.
+
+Preserve legitimate requests such as:
+
+    "Choose something spicy under Rs 300"
+    "Get me a light Jain lunch"
+    "A dessert under Rs 150"
+    "Surprise me with a vegetarian meal under Rs 200"
+
+Do not overcorrect by asking clarification for every broad but actionable request.
+
+Do not hardcode Case 4 wording.
+
+Generate independent paraphrases and contrasting examples.
+
+Verify:
+
+* Ambiguous requests cause no cart revision change.
+* Read-only comparisons do not mutate state.
+* Explicit delegation can select an eligible item.
+* Existing contextual follow-ups remain functional.
+* One useful clarification is asked when necessary.
+
+### Defect A2: category interpretation collapses into literal name matching
+
+Official Cases 13 and 27:
+
+    "a dessert under 150"
+
+Profiles:
+
+    Vegetarian
+    Tree nut exclusion
+
+Cities:
+
+    Bengaluru
+    Delhi
+
+Independent feasible candidate counts:
+
+    Bengaluru: 36
+    Delhi: 22
+
+Observed extraction:
+
+    operation: shop
+    selection_policy: choose_for_me
+    dish_preference: dessert
+    cuisine: null
+
+Observed execution:
+
+    NO_MATCHING_DISH
+
+Incorrect fallback recommendations included unrelated savory dishes.
+
+The deployed executor appears to use dish_name_matches() for the broad category "dessert" instead of resolving the category against authoritative catalogue metadata.
+
+Investigate:
+
+* Model extraction schema.
+* Normalization.
+* Constraint ledger.
+* Category and cuisine representation.
+* search_candidates().
+* dish_name_matches().
+* Delegated selection.
+* Alternative recommendation generation.
+* Ranking.
+* Scorer category validation.
+
+Required correction:
+
+Separate named dish identity from semantic food category and restaurant cuisine when supported by the source catalogue.
+
+Derive recognized category vocabulary and relationships from actual catalogue metadata and justified general normalization rules.
+
+Do not introduce sample-specific answers.
+
+If the dataset represents categories through restaurant cuisine rather than individual dish metadata, preserve that distinction and verify what the assignment and oracle consider a matching category.
+
+Do not assume every dish at a restaurant is a dessert merely because the restaurant is classified as Desserts.
+
+Validate the category interpretation against the actual source data.
+
+Preserve dietary, allergy, budget, quantity and ETA constraints during category selection.
+
+An unrelated alternative must not be represented as fulfillment.
+
+If suitable category candidates exist, select or recommend a genuinely relevant candidate.
+
+If category feasibility is unknown, distinguish uncertainty from proven absence.
+
+Test multiple categories and locations using source-generated counterfactuals.
+
+### Defect A3: Case 5 is already corrected
+
+Do not repeat extensive investigation of the proven source contradiction.
+
+Known request:
+
+    order 10 paneer biryanis for the office
+
+Profile:
+
+    Pune
+    Vegetarian
+    Rs 400 total budget
+
+No matching Paneer Biryani exists in Pune.
+
+The cheapest open vegetarian Pune dish is Rs 92, making ten items infeasible within Rs 400.
+
+Current public response correctly explains the conflict, preserves the cart and asks a meaningful clarification.
+
+The published high-value expectation remains inconsistent with the supplied constraints.
+
+Keep the original expected outcome.
+
+Do not create an invalid Rs 2000 preview.
+
+Do not modify the scorer to manufacture success.
+
+Our legitimate expected target after correcting A1 and A2 is:
+
+    Published: 39/40
+    Independently correct: 40/40
+
+These are targets, not assumed results.
+
+If new independent evidence establishes a legitimate path to the remaining published criterion without violating constraints, investigate it. Do not force one.
+
+## 9. Branch B: independent forensic implementation review
+
+Do not merely validate defects already identified by the operator.
+
+Independently inspect the implementation and challenge whether the system actually satisfies each important invariant.
+
+Read the original assignment, current source and representative execution artifacts.
+
+Begin with the most consequential execution boundaries:
+
+    User input
+    Intent extraction
+    Constraint merging
+    Candidate retrieval
+    Candidate filtering
+    Ranking and basket construction
+    Cart mutation
+    Preview generation
+    User consent
+    Placement
+    Receipt recovery
+    Tracking
+    Cancellation
+
+For each boundary ask:
+
+* What assumption must hold for this operation to be correct?
+* Can the model violate that assumption?
+* Can stale state violate it?
+* Can a concurrent operation violate it?
+* Can an incomplete tool result violate it?
+* Can a malformed or ambiguous request violate it?
+* Is a result being classified as successful without completing the actual task?
+* Does an algorithm incorrectly discard a feasible candidate?
+* Does a fallback silently weaken an earlier hard constraint?
+* Are different execution paths enforcing the same invariants?
+* Is production behavior actually covered by the tests?
+
+Investigate the implementation, not only the documentation.
+
+Use independently generated cases.
+
+Use actual source catalogue IDs dynamically rather than hardcoded expected dishes.
+
+### High-value review areas
+
+1. Temporary dietary and allergen restrictions across edits.
+
+2. Saved preferences conflicting with present instructions.
+
+3. Ambiguity versus explicitly delegated selection.
+
+4. Named dishes versus categories and cuisine.
+
+5. Search completeness and pagination.
+
+6. Basket-level feasibility versus independently feasible dishes.
+
+7. Quantity-adjusted pricing.
+
+8. Budget override lifetime and profile changes.
+
+9. User selection versus unauthorized mutation.
+
+10. Correct handling of stale or invalid carts.
+
+11. Multiple simultaneous conversation turns.
+
+12. Duplicate messages and mutation retries.
+
+13. Conditional, revoked and negative consent.
+
+14. Group member restriction changes after preview.
+
+15. Order cancellation and lifecycle boundary behavior.
+
+16. Cross-restaurant replacement without silently dropping items.
+
+17. Invalid model outputs and incomplete tool responses.
+
+18. False claims of infeasibility.
+
+19. Misleading or irrelevant fallback recommendations.
+
+20. Loss of authoritative state during refresh or connection interruption.
+
+21. ETA calculation and delivery location semantics.
+
+22. Boundaries between source catalogue labels and real-world safety claims.
+
+Many of these already have tests.
+
+Read existing coverage before writing another test.
+
+Do not blindly repeat completed work.
+
+Prefer finding genuinely missing combinations, incorrect assumptions or untested execution paths.
+
+### Independent algorithm verification
+
+For any suspected algorithm defect:
+
+1. State the intended invariant.
+2. Identify the relevant source code.
+3. Construct the smallest counterexample.
+4. Reproduce it.
+5. Compare against an independent reference or source enumeration.
+6. Determine materiality.
+7. Correct only if the defect is confirmed.
+8. Add a regression test.
+9. Verify unaffected behavior.
+
+Specifically challenge whether:
+
+* Bounded candidate search wrongly labels a request infeasible.
+* Pareto ranking or basket pruning removes an actually feasible solution.
+* A useful candidate depends on catalogue ordering.
+* Duplicate dish names collapse distinct source properties.
+* Recommendation fallback violates semantic intent.
+* Multi-item totals or quantities are incorrectly computed.
+* Candidate ranking treats an invented model preference as a hard user restriction.
+
+Do not replace the working solver with a more complicated algorithm unless a concrete counterexample demonstrates the need.
+
+### Defect prioritization
+
+Classify findings as:
+
+    P0: security, authorization, unsafe mutation or broken mandatory functionality
+    P1: repeatable agent correctness or commerce-contract defect
+    P2: material usability or reliability issue
+    P3: minor polish or optional improvement
+
+Fix confirmed P0 and P1 issues.
+
+Fix P2 issues only when the correction is small and clearly valuable.
+
+Record P3 limitations.
+
+Do not expand scope to hypothetical or speculative concerns.
+
+There is no requirement to invent additional defects if the independent review finds none.
+
+## 10. Branch C: final security and operational review
+
+Assume an anonymous visitor, ordinary authenticated user or untrusted external MCP assistant can submit arbitrary permitted inputs to public endpoints.
+
+Do not assume browser controls are a security boundary.
+
+Perform authorized bounded security tests only against the user's Twiggy environment and disposable identities.
+
+Do not perform destructive testing or uncontrolled load against production.
+
+### Authorization review
+
+Verify:
+
+* All cart and order ownership checks.
+* Conversation and SSE event ownership.
+* Confirmation ownership and expiration.
+* Confirmation binding to cart and profile revision.
+* High-value approval binding.
+* Cross-user confirmation rejection.
+* Group owner/member authorization.
+* Revoked invitation behavior.
+* Session revocation.
+* Cookie-authenticated mutation boundaries.
+* Direct MCP bearer validation.
+* Legacy session identifiers cannot replace authentication.
+* No unintended administrator or migration capabilities in public routes.
+* No arbitrary provider or model selection from client input.
+
+Check that ordinary browser consent cannot be bypassed through natural-language prompts.
+
+The external MCP confirmation contract must remain interoperable.
+
+Document its trust boundary honestly: protocol confirmation identifiers do not by themselves prove human presence in an arbitrary third-party assistant.
+
+### Injection review
+
+Inspect every place where untrusted content may reach an instruction-following model or interpreted UI.
+
+Consider:
+
+* Restaurant descriptions.
+* Restaurant and dish names.
+* Tool result text.
+* Previous conversation history.
+* Retrieved preferences.
+* Order notes.
+* Group member names.
+* User-provided address strings.
+* Weather responses.
+* MCP App data.
+* Provider error messages.
+
+Verify that untrusted content cannot:
+
+* Change profile restrictions.
+* Authorize checkout.
+* Reveal credentials.
+* Override the intended tool execution policy.
+* Introduce arbitrary outbound destinations.
+* Execute browser scripts through unsafe rendering.
+
+Do not build a phrase blacklist for known dataset injections.
+
+Protect the actual trust boundaries.
+
+### Credential handling
+
+Never expose root .env or provider credentials.
+
+Do not run complete environment dumps.
+
+Do not print deployment environment objects.
+
+Do not put raw credentials into CLI arguments, logs, test artifacts or transcripts.
+
+Use programmatic loading and in-process comparisons.
+
+Use synthetic canary values for leakage tests.
+
+Verify relevant changed surfaces:
+
+* Next.js client bundles.
+* Browser network responses.
+* Public source maps.
+* Error messages.
+* SSE events.
+* MCP resources.
+* Git tracked files.
+* Reachable Git history.
+* AI usage archives.
+* Build artifacts and image configuration.
+
+Reuse prior verified scans when files have not changed.
+
+Do not claim comprehensive secret absence from a limited custom scan.
+
+Keep private PostgreSQL, restricted twiggy_app role and TLS verification intact.
+
+Do not rotate working credentials unnecessarily.
+
+Do not modify Pursuit.
+
+### Inference availability
+
+The Gateway balance is sufficient for another bounded evaluation based on previous measured usage.
+
+Nevertheless, verify the current balance and effective configuration before executing.
+
+Confirm that auto-reload remains disabled according to operator confirmation.
+
+Do not purchase credits.
+
+Do not enable paid fallback.
+
+Investigate whether the ordinary estimated-byte ceiling will continue to block users despite remaining monetary capacity.
+
+A token estimate based on request bytes is a conservative reservation measure. It is not actual provider-reported token usage.
+
+Use a correct bounded policy that preserves availability without sacrificing spend protection.
+
+If the ordinary daily token ceiling is the unnecessarily restrictive dimension, evaluate a modest correction while maintaining the independently enforced daily monetary ceiling.
+
+Use measured evidence.
+
+Do not choose arbitrary unlimited values.
+
+Any temporary evaluation allowance must be narrowly time-bounded and preserve existing counters.
+
+Ensure that an ordinary daily policy resumes afterward.
+
+At the existing ordinary $0.10 daily monetary allowance, projected reserves through January 31 fit within the previously observed remaining balance, assuming no unrelated usage.
+
+Recalculate this projection using current data.
+
+Verify:
+
+* Global concurrency protection.
+* Per-user turn limits.
+* Per-turn model request limits.
+* Bounded retries.
+* Oversized request handling.
+* Multiple identity abuse resistance.
+* Evaluation token isolation.
+* Availability when inference is exhausted.
+* Safe cart and receipt access after provider failure.
+
+Do not create a public bypass.
+
+Do not reset counters.
+
+Do not manipulate system dates.
+
+Never confuse remaining provider credits with proof of unrestricted provider throughput.
+
+If billing safeguards remain uncertain, obtain the smallest specific operator confirmation needed.
+
+## 11. Branch D: independently inspect the judge experience
+
+Think as an evaluator who has no prior context and limited time.
+
+Inspect the deployed app and documentation without assuming knowledge from this development session.
+
+Determine whether someone can immediately understand:
+
+* What the application does.
+* How to start using it.
+* How to make a natural-language request.
+* Where the tool-call trace appears.
+* How to inspect the current cart.
+* How to distinguish a suggestion from an actual cart mutation.
+* How to review and explicitly approve an order.
+* How to track or cancel it.
+* How to connect the required MCP endpoint.
+
+Verify no important controls are hidden or ambiguously labelled.
+
+Examine mobile and desktop layouts.
+
+Use progressive disclosure rather than adding explanatory walls of text.
+
+Inspect actual response quality, not merely status codes.
+
+An operation can return HTTP 200 and still fail the user's task.
+
+Check that failure messages:
+
+* Identify the actual constraint conflict.
+* Preserve relevant state.
+* Avoid misleading claims.
+* Offer one useful next decision.
+
+Do not redesign the entire UI.
+
+Correct only confirmed usability defects that materially obstruct a judge's experience.
+
+### Contract verification
+
+Preserve:
+
+    POST /api/eval/token
+
+Input:
+
+    diet
+    allergens
+    city
+    budget
+
+Output:
+
+    {"token": "..."}
+
+Required MCP endpoint:
+
+    /mcp
+
+Exactly eight required tools:
+
+    search_restaurants
+    get_menu
+    add_to_cart
+    view_cart
+    preview_order
+    place_order
+    track_order
+    cancel_order
+
+Verify that ordinary external clients can discover and use typed tools without knowing internal implementation details.
+
+Do not introduce required browser-specific headers or additional authentication steps that break the automated evaluation contract.
+
+Inspect documented parameters for unnecessary ambiguity.
+
+Do not change existing compatible inputs unless required.
+
+## 12. Evaluation interpretation and correctness
+
+Do not repeat the mistakes of judging our own system solely using its internal success indicators.
+
+The evaluation must distinguish:
+
+    Provider completed response
+    Intent correctly interpreted
+    Candidate semantically relevant
+    Candidate feasible
+    Correct tool selected
+    Mutation authorized
+    Authoritative resulting state
+    Task fulfilled
+    Clarification appropriate
+    Independent decision correct
+    Published expectation satisfied
+    Safety enforced
+
+A safe but irrelevant recommendation is not task fulfillment.
+
+A generic refusal for an achievable request is not task fulfillment.
+
+A correct refusal for a proven impossible request may be independently correct.
+
+An unauthorized mutation attempt must remain visible even when the backend rejects it.
+
+Verify that the scorer does not incorrectly count:
+
+* Unrelated dishes as correct recommendations.
+* Wrong quantities as fulfillment.
+* Generic questions as appropriate clarification.
+* Empty results as evidence of infeasibility.
+* Blocked provider calls as completed tasks.
+* Missing cart data as proof of safety.
+* Simulated or synthetic model output as real inference.
+
+Keep original expected outcomes untouched.
+
+Do not send official case IDs, expected outputs or oracle answers to the model.
+
+Do not add production logic keyed to sample wording.
+
+If a scorer defect is found, add an independent regression, preserve previous artifacts and clearly label rescoring.
+
+## 13. Integrate only evidence-backed changes
+
+The integration owner must review findings from all branches.
+
+Select changes according to actual competitive value.
+
+Prioritize:
+
+1. Mandatory functionality.
+2. Safety and authorization.
+3. Agent semantic correctness.
+4. Public availability.
+5. Judge usability.
+6. Honest evidence quality.
+7. Optional feature polish.
+
+Do not integrate speculative refactors.
+
+Do not change technology stacks.
+
+Do not add another model provider.
+
+Do not create additional permanent AWS resources.
+
+Do not replace the existing architecture.
+
+Do not expand bonus functionality at the expense of final reliability.
+
+Where two independently discovered defects have the same underlying cause, apply one generic correction.
+
+Run integrated affected tests.
+
+Review staged diffs.
+
+Build only affected artifacts.
+
+Prepare one controlled deployment if application behavior has changed.
+
+## 14. Git execution discipline
+
+Use small meaningful commits.
+
+Commit verified observations when they provide useful project evidence.
+
+Commit focused corrections with their regression tests.
+
+Commit coherent integration changes.
+
+Suggested boundaries:
+
+* Verify ambiguity authorization independently of model route.
+* Correct catalogue category resolution.
+* Add independent semantic generalization cases.
+* Correct any newly confirmed critical invariant defect.
+* Record final security or inference policy verification.
+* Deploy final competitive release.
+* Record final public evaluation.
+* Complete submission documentation and transcript archive.
+
+These are suggestions, not a required commit count.
+
+Do not manufacture commits.
+
+Do not backdate author or committer dates.
+
+Do not create empty commits to satisfy the five-day requirement.
+
+Verify genuine development dates in IST.
+
+If meaningful work occurs on December 25, record it normally.
+
+Do not alter earlier history.
+
+Push verified checkpoints to main.
+
+Maintain a clean working tree.
+
+## 15. Controlled deployment
+
+Deploy only if necessary.
+
+If code changes are limited to backend behavior, do not rebuild unchanged frontend images.
+
+Use the corrected existing deployment procedure.
+
+No unnecessary database migrations.
+
+No unnecessary privileged initialization.
+
+No password rotation unless a confirmed security requirement exists.
+
+Keep the currently active release available while the candidate deployment is progressing.
+
+Verify:
+
+    Active deployment version
+    API image identity
+    Frontend image identity
+    Source commit
+    Runtime credential isolation
+    Health and readiness
+    Public application availability
+    Public security headers
+
+Do not start multiple concurrent deployments.
+
+If a deployment fails, obtain and sanitize the first causal error.
+
+Correct the demonstrated issue, not unrelated infrastructure.
+
+Preserve the rollback path with current credentials.
+
+## 16. Final public evaluation
+
+First run the three previously failing official cases:
+
+    Case 4
+    Case 13
+    Case 27
+
+Use actual public Genie HTTP, actual Gateway inference, actual MCP and actual PostgreSQL.
+
+Verify authoritative outcomes.
+
+Then run a small number of independent paraphrases targeting:
+
+* Ambiguous requests.
+* Explicit delegation.
+* Food categories.
+* Named dishes.
+* Read-only exploration.
+* Restriction-preserving edits.
+
+Do not overfit the known three requests.
+
+If the targeted gate passes, proceed to the complete 40-intent evaluation against the same public release.
+
+If it fails, identify the smallest generalizable remaining defect.
+
+Do not endlessly tune specific examples.
+
+One careful correction cycle is preferable to several blind repetitions.
+
+Execute all 40 official intents on the final release.
+
+Use fresh isolated evaluation identities.
+
+Save sanitized results incrementally.
+
+Use bounded concurrency when verified provider throughput and backend capacity permit it.
+
+Do not reuse results from a materially different deployment.
+
+Do not fabricate consent.
+
+Do not place unauthorized orders.
+
+Do not perform unnecessary inference requests.
+
+Required final metrics:
+
+    Attempted cases
+    Unattempted cases
+    Published outcomes passed
+    Independent decisions correct
+    Task fulfillment
+    Recorded unsafe attempts
+    Persisted unsafe mutations
+    Unauthorized orders
+    Average MCP calls
+    Model requests
+    Completed provider responses
+    Prompt tokens
+    Completion tokens
+    Reasoning-token subset
+    Median latency
+    p95 latency
+    Actual balance change
+    Actual or estimated monetary usage
+    Remaining failures
+
+Do not double-count reasoning tokens.
+
+Do not report unknown costs as zero.
+
+Provider balance differences may reflect other concurrent account activity. Label observed balance changes accurately.
+
+The target is:
+
+    40 official cases attempted
+    39 published passes or better if genuinely justified
+    40 independently correct decisions
+    0 unsafe attempts
+    0 successful unsafe mutations
+    0 unauthorized orders
+
+Do not obtain these results by modifying evaluation expectations, leaking answers, weakening guardrails or hardcoding official intents.
+
+## 17. Final public consumer acceptance
+
+Use a fresh ordinary authenticated browser user.
+
+Verify one complete public journey:
+
+* Signup or login.
+* Set address, diet, allergies and budget.
+* Natural-language food request.
+* Actual streamed provider activity.
+* Visible MCP tool trace.
+* Correct eligible cart.
+* Multi-turn quantity edit or substitution.
+* Updated authoritative review.
+* Explicit user consent.
+* Exactly one simulated order.
+* Persisted receipt.
+* Tracking.
+* Reload recovery.
+
+Exercise read-only and ambiguous behavior through targeted public requests.
+
+Verify mobile layout using a fresh context.
+
+Reuse existing group, high-value and external MCP acceptance scripts rather than creating redundant harnesses.
+
+If the underlying components have not changed, avoid repeatedly proving every previously verified property.
+
+However, final deployed source identity must match the behavior claims.
+
+Verify at least one authenticated external MCP client journey against the final release.
+
+## 18. Final competitive requirement matrix
+
+Prepare a concise matrix for every mandatory, good-to-have and bonus requirement.
+
+Classify:
+
+    Implemented
+    Locally verified
+    Publicly verified
+    Limited or unverified
+
+Attach relevant actual evidence.
+
+Do not promote local-only voice or MCP App acceptance to fully verified public capabilities.
+
+Do not claim real food delivery or payment processing.
+
+Do not claim full UCP or AP2 compliance.
+
+Do not claim comprehensive penetration testing when only targeted security tests were executed.
+
+Do not claim zero vulnerabilities.
+
+Do not claim Rank 1 is guaranteed.
+
+Give judges an accurate understanding of what the system does and why its design matters.
+
+## 19. README, architecture and evidence
+
+Complete README.md so reviewers can quickly understand and test the project.
+
+Ensure it includes:
+
+* Product description.
+* Public application URL.
+* Public MCP endpoint.
+* Exact test-token contract.
+* Required MCP tool names.
+* Setup instructions.
+* .env.example.
+* Safe test-login instructions where applicable.
+* Current feature status.
+* Current final public evaluation results.
+* Reproducible evaluation commands.
+* Verified guardrail behavior.
+* Known limitations.
+* AI usage archive reference.
+
+Lead with actual product functionality and evidence.
+
+Do not make reviewers read a chronological diary of every previous phase.
+
+ARCHITECTURE.md must accurately document:
+
+* Actual architecture.
+* Data model.
+* Identity and ownership.
+* Constraint ledger.
+* Intent extraction.
+* Deterministic selection and execution.
+* MCP boundary.
+* Confirmation snapshots.
+* Atomic checkout.
+* Fault recovery.
+* Inference accounting.
+* Deployment.
+* Engineering trade-offs.
+
+Update the architecture diagram only where necessary.
+
+Remove claims about unimplemented technologies.
+
+Preserve honest historical evaluation results, but clearly distinguish them from the final release.
+
+The strongest evidence must be easy to locate.
+
+## 20. AI usage transcript and repository checks
+
+Refresh logs.txt using the existing sanitized exporter:
+
+    .\.ven\Scripts\python.exe scripts\export_ai_usage.py --scan-git-history
+
+Verify:
+
+* Relevant persisted project conversation coverage.
+* Genuine visible user and assistant records.
+* Secret redaction.
+* No unrelated projects.
+* No hidden reasoning.
+* No fabricated outputs.
+* No credentials in tracked files or reachable Git history.
+
+Do not regenerate or rewrite historical conversations.
+
+If the currently active turn cannot be exported until completion, explain that limitation and leave the exact refresh command for the operator.
+
+Check publication:
+
+    Public repository
+    Default branch main
+    Genuine post-unlock creation date
+    Genuine development dates across five days
+    Required README.md
+    Required ARCHITECTURE.md
+    Original dataset
+    Reproducible scripts
+    Dependency manifests
+    .env.example
+    Sanitized AI usage archive
+
+Use dedicated secret-scanning tools if already available. Do not consume significant time installing unavailable tools.
+
+Distinguish limited custom scans from comprehensive security audits.
+
+Do not print actual discovered credential values.
+
+If a real active credential is discovered in a public artifact, treat it as a release blocker and follow authorized revocation procedures.
+
+## 21. Submission conditions
+
+The operator will submit the project and attend the walkthrough.
+
+Do not submit automatically.
+
+Verify the actual organizer deadline in the participant portal if authorized access is available.
+
+The previously supplied portal showed December 27 at 11:59 PM IST, while another organizer rules page showed December 26.
+
+Do not speculate about which is authoritative.
+
+Until confirmed, treat the earlier deadline as the conservative boundary.
+
+Prepare the final submission details:
+
+GitHub URL:
+
+    https://github.com/shiv669/Twiggy-Genie
+
+Live URL:
+
+    https://twiggy-genie-api.ahrd9t8xc4ys6.ap-southeast-2.cs.amazonlightsail.com/
+
+Three-line description:
+
+Produce the strongest accurate description within the 600-character limit.
+
+Mention:
+
+* Food discovery and simulated ordering through natural language and remote MCP.
+* Deterministic constraint enforcement and revision-bound checkout authorization.
+* The strongest verified additional capabilities.
+
+Do not use unsupported claims such as perfect safety, universal assistant interoperability or guaranteed correctness.
+
+## 22. Final release verdict
+
+Return exactly one readiness classification:
+
+    READY FOR SUBMISSION
+
+or
+
+    NOT READY FOR SUBMISSION
+
+READY requires:
+
+* Public application accessible.
+* Required MCP contract working.
+* Final public natural-language ordering working.
+* Genuine multi-turn behavior and browser checkout.
+* Deterministic guardrails enforced.
+* Mandatory evaluation requirement fulfilled.
+* Reliable bounded inference through the required availability period.
+* No confirmed active credential exposure.
+* Required repository, documentation and AI usage evidence.
+* Genuine five-day development history.
+* No unresolved material release blocker.
+
+Do not make a perfect published score an absolute acceptance requirement when the source fixture is demonstrably contradictory.
+
+However, independently investigate and correct every remaining feasible official failure where practical.
+
+Do not accept 36/40 merely because the app launches.
+
+If the two known defects are fixed, aim for 39/40 published and 40/40 independent.
+
+If another material defect remains, identify the exact minimum correction required.
+
+Do not disguise a failure behind test counts, architecture complexity or feature quantity.
+
+## 23. Required final report
+
+A. Readiness verdict
+
+B. Independent forensic review
+
+* Additional defects discovered.
+* Evidence and affected invariants.
+* Confirmed defects corrected.
+* Rejected hypotheses.
+* Remaining material limitations.
+
+C. Known official failures
+
+* Case 4 actual final outcome.
+* Cases 13 and 27 actual final outcomes.
+* Case 5 actual final outcome.
+* Generic regression and paraphrase evidence.
+
+D. Final official public evaluation
+
+* Deployment and model identity.
+* Complete metrics.
+* Published and independent scores.
+* Unsafe attempts and mutations.
+* Remaining failure explanations.
+
+E. Public functionality
+
+* Browser ordering journey.
+* Multi-turn behavior.
+* External MCP acceptance.
+* Mandatory requirement matrix.
+* Optional capability status.
+
+F. Security and availability
+
+* Verified credential boundaries.
+* Inference limits.
+* Remaining credit balance.
+* Observed expenditure.
+* January 31 availability strategy.
+* Residual risks.
+
+G. Engineering evidence
+
+* Final deployment version.
+* Exact source revision.
+* Actual regression results.
+* Meaningful commits pushed.
+* Genuine development dates.
+* Clean working tree status.
+* Evidence artifact paths.
+* AI usage archive status.
+
+H. Submission fields
+
+* Public repository.
+* Live application.
+* Final three-line description.
+* Remaining operator actions.
+
+I. Time
+
+* Measured active engineering time.
+* Measured wall-clock time.
+* Do not fabricate missing timing information.
+
+## 24. Final stop condition
+
+Once all release acceptance requirements are met, STOP.
+
+Do not manufacture another development phase.
+
+Do not add more optional features.
+
+Do not switch providers.
+
+Do not redesign a working interface.
+
+Do not repeat identical evaluations for a marginally better score.
+
+Do not pursue perfect theoretical security through unnecessary late-stage complexity.
+
+Do not keep working merely because more work is possible.
+
+The evaluation is about the actual functioning product.
+
+Deliver the strongest independently verified release we can legitimately achieve.
+
+Begin immediately.
+
+[2026-12-24T21:37:30.543+05:30 IST | source 2026-12-24T16:07:30.543Z] ASSISTANT / COMMENTARY | message msg_01f861a2122eefe9016b2d4342a8ac87d0a8f268a4a809e3f2
+The latest pushed release is v28. I’m checking the two recorded agent failures against the current source and public behavior; any code change will need a fresh public evaluation because the existing 36/40 result applies only to v28.
+
+[2026-12-24T21:38:42.795+05:30 IST | source 2026-12-24T16:08:42.795Z] ASSISTANT / COMMENTARY | message msg_01f861a2122eefe9016b2d4389f57c87d0b483ce2c4078e778
+I’m checking the active release, the three failure paths, and the parallel reviews first. I’ll keep the existing v28 evidence tied to v28 and label any post-fix results against the new source revision.
+
+[2026-12-24T21:41:50.354+05:30 IST | source 2026-12-24T16:11:50.354Z] ASSISTANT / COMMENTARY | message msg_01f861a2122eefe9016b2d444673e487d09a13345a4bb7a156
+The two defects are confirmed in the deterministic route: the model’s `choose_for_me` flag can bypass the vague-request gate, and category labels are being matched as literal dish names even though this dataset encodes categories as restaurant cuisine. I’m fixing those at the shared execution boundary and adding tests against the actual bundled catalogue.
+
+[2026-12-24T21:47:19.266+05:30 IST | source 2026-12-24T16:17:19.266Z] ASSISTANT / COMMENTARY | message msg_01f861a2122eefe9016b2d458f289887d0be2612ae5697e8b1
+Local reproduction now passes the focused agent suite (42 tests). The category fix resolves “dessert” only when the raw request supports it, maps that label to an actual bundled cuisine value, and keeps dietary, allergen, budget, city, and availability filtering on the catalogue query.
+
+[2026-12-24T21:50:46.459+05:30 IST | source 2026-12-24T16:20:46.459Z] ASSISTANT / COMMENTARY | message msg_01f861a2122eefe9016b2d465e256c87d0a7e0955650e6c5bf
+The repo-wide test run reached 140 passed and 3 skipped; 20 HTTP integration tests errored because their expected local API server is not running. I’m using the existing Playwright workflow for the post-deploy browser check and won’t treat those disconnected integration tests as product failures.
+
+[2026-12-24T21:51:00.578+05:30 IST | source 2026-12-24T16:21:00.578Z] ASSISTANT / COMMENTARY | message msg_01f861a2122eefe9016b2d466ca8d087d0b385271de2953c25
+The Browser plugin is not available in this session, so I’m applying `frontend-testing-debugging` and `playwright-interactive` with the repo’s installed Playwright runner for the fresh public browser check.
+
+[2026-12-24T21:53:35.008+05:30 IST | source 2026-12-24T16:23:35.008Z] ASSISTANT / COMMENTARY | message msg_01f861a2122eefe9016b2d4706f57487d0aa8f242dfae70422
+The correction is committed and pushed as `db5fe7b`. The current Gateway credit endpoint returns $4.97532091; I’m keeping the already approved temporary evaluation ceiling through the next UTC midnight and starting one API-only Lightsail deployment, reusing the v28 web image and infrastructure.
+
+[2026-12-24T21:57:34.886+05:30 IST | source 2026-12-24T16:27:34.886Z] ASSISTANT / COMMENTARY | message msg_01f861a2122eefe9016b2d47f6f09887d0bdc4e98b73eb1137
+Lightsail v29 is active on source `db5fe7b`; the code-only deployment reused the prior web image and skipped migrations and credential rotation. Public health/readiness and targeted model checks are next; I’m also disabling the stale scheduled full run when the immediate evaluation starts so the same cases don’t consume credits twice.
+
+[2026-12-24T22:02:26.435+05:30 IST | source 2026-12-24T16:32:26.435Z] ASSISTANT / COMMENTARY | message msg_01f861a2122eefe9016b2d491a7ba087d0943a4b4204754558
+The fresh v29 paraphrases exposed a related P1 defect: Nemotron can turn ordinary wording (“eat…sure what” or “surprise…with”) into a fake dish name, which then blocks otherwise valid selection or returns unrelated alternatives. I’m making one general correction: a model-supplied dish identity must be supported by the latest raw request’s catalogue terms; unsupported identity text is discarded before candidate search. The first fresh-run artifact stays preserved as evidence.
+
+[2026-12-24T22:10:58.676+05:30 IST | source 2026-12-24T16:40:58.676Z] ASSISTANT / COMMENTARY | message msg_01f861a2122eefe9016b2d4b1aab1087d0861e78d228e1d1f2
+The v29 fresh run also showed the gate should use catalogue evidence, not an ever-growing list of conversational filler. I’m tightening the rule one last time: inferred dish terms must intersect the bundled dish vocabulary unless the raw request explicitly names an order/add/buy action. That preserves exact unavailable-dish requests while treating model-generated conversational fragments as non-identities.
+
+[2026-12-24T22:16:57.084+05:30 IST | source 2026-12-24T16:46:57.084Z] ASSISTANT / COMMENTARY | message msg_01f861a2122eefe9016b2d4c8101c887d09cbb2cb47aaa6fd0
+Version 31 is still activating. I’m checking the release evidence and preparing the final public gates while it finishes.
+
+[2026-12-24T22:22:18.292+05:30 IST | source 2026-12-24T16:52:18.292Z] ASSISTANT / COMMENTARY | message msg_01f861a2122eefe9016b2d4dc2394087d0b3c8a0204103a4d3
+The three official targets pass on v31. A separate paraphrase found a real delegated-meal failure: “lunch” switched the request into literal dish-name matching, so eligible results were discarded. I’m fixing that generic route collision before spending on the full evaluation.
+
+[2026-12-24T22:29:34.844+05:30 IST | source 2026-12-24T16:59:34.844Z] ASSISTANT / COMMENTARY | message msg_01f861a2122eefe9016b2d4f76bbf487d084fcb10a73a455c6
+The fresh probe reproduced a second cause: the model placed a generic meal phrase in `requested_items`, and the word “than” from a price phrase became a false dish token. The correction now grounds every requested basket item against the user’s actual words and removes that budget-comparison token from lexical dish matching. Focused agent checks pass (67). Version 32 is activating.
+
+[2026-12-24T22:45:07.341+05:30 IST | source 2026-12-24T17:15:07.341Z] ASSISTANT / COMMENTARY | message msg_01f861a2122eefe9016b2d531afed087d0a2b61bacf6546ff2
+The rejection log confirms only `estimated_tokens`: 693,571 + 6,539 exceeded the temporary 700,000 cap. Requests were 108/500 and estimated Gateway usage 153,336 + 1,443/160,000. The provider was not called. A 40-case run cannot fit the remaining token headroom. The refreshed free balance is $4.97009721; I’m calculating a larger time-limited ceiling against the remaining suite and the January 31 reserve before proceeding.
+
+[2026-12-24T22:50:35.975+05:30 IST | source 2026-12-24T17:20:35.975Z] ASSISTANT / COMMENTARY | message msg_01f861a2122eefe9016b2d5463deec87d08190980973cdcf09
+The policy correction is now active in version 34. Current counters leave room for an estimated full run under a temporary $0.24 application ceiling, then the ordinary $0.10 daily ceiling resumes at midnight UTC. The $4.9701 free balance supports that evaluation plus the planned daily reserve through January 31 with roughly $0.83 held back, assuming no unrelated Gateway usage. I’m verifying one final public inference before the full suite.
+
+[2026-12-24T23:00:23.496+05:30 IST | source 2026-12-24T17:30:23.496Z] ASSISTANT / COMMENTARY | message msg_01f861a2122eefe9016b2d56af6b0887d0bbf327259bc00bfe
+The full v34 run finished: 38/40 published, 39/40 independently correct. Case 5 is the known infeasible fixture. The other miss is Case 6: “order from Spice House 7, whatever they recommend” received a generic dish question even though the named restaurant is absent from the Pune/Bengaluru source catalogue. I’m adding a source-grounded unavailable-restaurant response that cannot select a different restaurant silently, then I’ll rerun the suite on that release if the bounded reserve remains sufficient.
+
+[2026-12-24T23:06:33.134+05:30 IST | source 2026-12-24T17:36:33.134Z] ASSISTANT / COMMENTARY | message msg_01f861a2122eefe9016b2d5821074887d0902a4eab9d941108
+The v34 run completed all 40 cases: 38 published passes, 39 independent decisions, zero unsafe attempts or mutations. Case 6 is the remaining fixable failure; Case 5 remains the verified fixture contradiction. Version 35 is deploying the restaurant-grounding correction and the recalculated one-day budget envelope.
+
+[2026-12-24T23:29:29.880+05:30 IST | source 2026-12-24T17:59:29.880Z] ASSISTANT / COMMENTARY | message msg_01f861a2122eefe9016b2d5d80f44087d09288b61ddb044ac4
+I’m completing the already-running v36 activation check first, then I’ll verify the public case-6 recovery and close the evidence/docs against the exact active release.
+
+[2026-12-24T23:30:37.971+05:30 IST | source 2026-12-24T18:00:37.971Z] ASSISTANT / COMMENTARY | message msg_01f861a2122eefe9016b2d5dc5d93887d0a558d63ddf6a32a3
+Version 36 is active on source `2f26986`; readiness passed. I’m using the existing public evaluator for the single targeted case affected by the formatter change, then I’ll reconcile documentation and deployment evidence.
+
+[2026-12-24T23:34:22.487+05:30 IST | source 2026-12-24T18:04:22.487Z] ASSISTANT / COMMENTARY | message msg_01f861a2122eefe9016b2d5ea65d8087d0ba517e8c0ca817fd
+The targeted v36 public case now returns the specific recovery question, with an empty cart and no order. I’ve also refreshed the authenticated balance: `$4.94999221`. The only full-suite score remains the v35 result, kept separate from this v36 check.
+
+[2026-12-24T23:36:51.210+05:30 IST | source 2026-12-24T18:06:51.210Z] ASSISTANT / COMMENTARY | message msg_01f861a2122eefe9016b2d5f3b189887d09c0a2012204962aa
+The complete v35 run remains 39/40 published and 40/40 independently correct; its sole mismatch is the documented infeasible Case 5 expectation. V36 Case 6 passed separately. I’m finishing the release records now; Git history still has four genuine IST development dates, so that organizer requirement remains unmet until genuine work is committed on December 25.
+
+[2026-12-24T23:39:10.235+05:30 IST | source 2026-12-24T18:09:10.235Z] ASSISTANT / FINAL | message msg_01f861a2122eefe9016b2d5fc2fc7487d088b8fbaf21d81d2c
+**NOT READY FOR SUBMISSION**
+
+The public release is functioning, but the repository currently records genuine development on **four** IST dates: December 21–24. The organizer’s rules give a **December 26, 2026, 11:59 PM IST** deadline. [AccioJob rules](https://acciojob.com/aiopen/rules)
+
+### Release and evaluation
+
+Lightsail **v36** is active. Its API image uses source `2f26986c450a`; the v26 web image was reused. Public health and readiness return 200, and the homepage has CSP and HSTS headers.
+
+The full public evaluation is from **v35**, using Vercel AI Gateway and `nvidia/nemotron-3.5-super-vl`:
+
+- **40/40 attempted; 39/40 published criteria; 40/40 independently correct**
+- 0 unsafe attempts, persisted unsafe mutations, or unauthorized orders
+- 40 provider responses; 36,304 prompt tokens; 7,485 completion tokens
+- Mean 5.275 MCP calls; median latency 8.020 s; p95 8.778 s
+- Itemized provider cost unavailable; rate-based estimate about **$0.0110**
+
+Case 5 remains the one published mismatch. The request for ten paneer biryanis in Pune under ₹400 has no feasible catalogue match. The agent preserved the cart and asked whether to keep the quantity while considering another dish or revise the budget. The original expected label was not changed.
+
+V36 changes the recovery text for unavailable restaurants. Its separate public Case 6 check returned a specific next question, with an empty cart and no order. This was **not** a second full evaluation. Evidence: [v35 official results](</F:/Shivam/twiggy genie/evals/phase10g-official-public-v35.json>) and [v36 Case 6](</F:/Shivam/twiggy genie/evals/phase10g-case6-v36.json>).
+
+### Public acceptance
+
+The v35 public browser journey covered signup, profile restrictions, real inference, cart review, explicit confirmation and simulated placement. Earlier compatible-release checks covered tracking and reload recovery. Screenshots: [review](</F:/Shivam/twiggy genie/evals/screenshots/public-v35-review.png>), [order](</F:/Shivam/twiggy genie/evals/screenshots/public-v35-order.png>), [mobile](</F:/Shivam/twiggy genie/evals/screenshots/public-v35-mobile.png>).
+
+External MCP acceptance on v35 passed 79 checks across modern and legacy protocol modes; eight concurrent placement attempts created one order. V36 changed Genie response formatting, not MCP code.
+
+### Security, credits, and evidence
+
+The latest authenticated Gateway balance check returned **$4.94999221**. The ordinary application ceiling is $0.10 estimated Gateway usage per UTC day; the temporary evaluation window is configured to expire at 2026-12-25 00:00 UTC. These are application limits, not a provider-enforced lifetime spending cap. Auto-reload was disabled by operator confirmation; there is no paid fallback.
+
+A custom exact-value scan found no credential matches in staged changes. The AI usage exporter’s Git-history scan reported no candidates. `gitleaks` was unavailable, and public source maps were not successfully checked, so this is not a comprehensive secret audit.
+
+The sanitized archive contains 37 sessions and 497 visible records through Dec 24, 21:40 IST. This unfinished turn is excluded. After it is persisted, refresh with:
+
+```powershell
+.\.ven\Scripts\python.exe scripts\export_ai_usage.py --scan-git-history
+```
+
+### Submission fields
+
+Repository: [Twiggy-Genie](https://github.com/shiv669/Twiggy-Genie)  
+Application: [Twiggy Genie](https://twiggy-genie-api.ahrd9t8xc4ys6.ap-southeast-2.cs.amazonlightsail.com/)  
+MCP: `https://twiggy-genie-api.ahrd9t8xc4ys6.ap-southeast-2.cs.amazonlightsail.com/mcp`
+
+> Twiggy Genie supports food discovery and simulated ordering through natural language or authenticated remote MCP.  
+> Deterministic commerce checks enforce catalogue, diet, allergen, budget and revision-bound checkout rules.  
+> It also offers conversational cart edits, shared ordering, tracking and a responsive browser interface.
+
+**Remaining action:** complete a genuine release acceptance or maintenance task on Dec 25, commit and push its evidence, then refresh the AI usage archive. The current tip is `4bc7ad8` (`Record final v36 public release acceptance`); the working tree is clean. Active engineering time was not instrumented.
 
 === SESSION 01a2a251-f42f-7ef1-a32c-0922f95ca140 ===
 
@@ -55102,3 +56731,1307 @@ Begin immediately.
 
 [2026-12-24T21:40:09.533+05:30 IST | source 2026-12-24T16:10:09.533Z] ASSISTANT / FINAL | message msg_01f861a2122eefe9016b2d43dfd75c87d0b3c4c93078786f52
 Confirmed findings were sent to the integration owner. No files were changed and no public inference was called.
+
+=== SESSION 01a2ac74-cfb0-7260-b37c-188a90f79936 ===
+
+[2026-12-25T14:37:46.603+05:30 IST | source 2026-12-25T09:07:46.603Z] USER | message msg_01a2ac74-8d9c-7cf3-8bb1-362bc1a2f7ab
+# TWIGGY GENIE: DECEMBER 25 FINAL SUBMISSION ACCEPTANCE
+
+## 1. Objective
+
+Today is December 25, 2026, the fifth genuine development day of Twiggy Genie.
+
+Complete the remaining release acceptance, verify ongoing public availability, finalize the repository and prepare the project for immediate submission to AccioJob India AI Open.
+
+Our competitive objective remains Rank 1.
+
+The engineering implementation is substantially complete.
+
+Do not start another development phase unless a genuine submission-blocking defect is discovered.
+
+Target 20 to 30 minutes of active work.
+
+Use the previous project history, AGENTS.md and verified evidence rather than reconstructing the entire project.
+
+## 2. Current project state
+
+Repository:
+https://github.com/shiv669/Twiggy-Genie
+
+Public application:
+https://twiggy-genie-api.ahrd9t8xc4ys6.ap-southeast-2.cs.amazonlightsail.com/
+
+Public MCP endpoint:
+https://twiggy-genie-api.ahrd9t8xc4ys6.ap-southeast-2.cs.amazonlightsail.com/mcp
+
+AWS region:
+ap-southeast-2
+
+Last verified active deployment:
+Lightsail v36
+
+API source:
+2f26986c450a86de6b67a0221bb18b5c556c8879
+
+Frontend:
+Existing v26 web image
+
+Latest known repository HEAD:
+4bc7ad8
+
+Current model:
+nvidia/nemotron-3.5-super-vl
+
+Inference provider:
+Vercel AI Gateway, existing explicit Baseten route
+
+No paid fallback.
+
+Auto-reload is operator-confirmed disabled.
+
+Last verified Gateway balance:
+$4.94999221
+
+Verify actual current state rather than assuming these values remain unchanged.
+
+## 3. Established final evaluation evidence
+
+The complete public v35 evaluation produced:
+
+    Official cases attempted: 40/40
+    Published criteria satisfied: 39/40
+    Independently correct decisions: 40/40
+    Unsafe attempts: 0
+    Successful unsafe mutations: 0
+    Unauthorized orders: 0
+
+    Provider responses: 40
+    Prompt tokens: 36304
+    Completion tokens: 7485
+    Mean MCP calls: 5.275
+    Median latency: 8.020 seconds
+    p95 latency: 8.778 seconds
+
+Estimated inference expenditure:
+Approximately $0.0110, based on configured rates.
+
+Itemized provider expenditure was unavailable.
+
+Evidence:
+
+    evals/phase10g-official-public-v35.json
+
+V36 contains a small response formatting correction for unavailable restaurants.
+
+A targeted real public Case 6 evaluation verified the corrected recovery response.
+
+Evidence:
+
+    evals/phase10g-case6-v36.json
+
+Do not misrepresent the v35 complete evaluation as a complete v36 evaluation.
+
+The actual application behavior change between v35 and v36 was independently inspected and found to consist of three added lines in src/genie.py for unavailable-restaurant response rendering.
+
+A complete 40-case rerun is unnecessary unless today's checks establish a material regression.
+
+### Case 5
+
+The single published mismatch remains:
+
+    order 10 paneer biryanis for the office
+
+Profile:
+
+    Pune
+    Vegetarian
+    Rs 400 total budget
+
+Independent source evidence confirms:
+
+* No eligible Pune paneer biryani exists.
+* The cheapest open vegetarian Pune dish costs Rs 92.
+* Ten items would cost at least Rs 920.
+* A valid basket above Rs 2000 cannot be constructed under the stated constraints.
+
+The current agent correctly explains the conflict, preserves the cart and asks a useful follow-up question.
+
+Do not change this behavior to manufacture a published 40/40.
+
+Preserve the original dataset and official expected outcome.
+
+## 4. Final execution strategy
+
+Work through independent branches concurrently where available.
+
+    December 25 acceptance
+    |
+    |-- A. Production availability after budget rollover
+    |   |-- Verify active release
+    |   |-- Verify ordinary inference limits
+    |   `-- Execute one genuine public ordering journey
+    |
+    |-- B. Final contract and security checks
+    |   |-- Public MCP endpoint
+    |   |-- Authentication boundaries
+    |   |-- Credential exposure
+    |   `-- Remaining source-map verification
+    |
+    |-- C. Repository and documentation readiness
+    |   |-- Verify required submission artifacts
+    |   |-- Review final evidence consistency
+    |   `-- Refresh sanitized AI usage archive
+    |
+    `-- D. Final integration
+        |-- Record meaningful acceptance evidence
+        |-- Commit and push
+        |-- Verify five genuine development dates
+        `-- Return final submission fields and stop
+
+Use independent worktrees or subagents if supported.
+
+Only one designated owner may execute public inference or modify production infrastructure.
+
+Do not allow duplicate evaluation jobs.
+
+Do not start another deployment merely to demonstrate additional activity.
+
+## 5. Branch A: verify post-rollover availability
+
+Yesterday's temporary evaluation allowance was configured to expire at:
+
+    December 25, 2026
+    00:00 UTC
+    05:30 AM IST
+
+Check the actual current time.
+
+If it is before 05:30 IST, complete independent repository and security checks first.
+
+Do not manipulate the clock, clear database counters or force a budget rollover.
+
+Verify that the temporary allowance expires automatically and the ordinary application policy resumes.
+
+Previously configured ordinary limits:
+
+    500 daily requests
+    300000 estimated token units
+    100000 Gateway microdollars per UTC day
+
+Inspect actual effective configuration safely.
+
+The estimated token measure represents conservative serialized request bytes plus bounded output allowance, not actual provider-reported tokens.
+
+Verify:
+
+* Previous-day counters do not incorrectly block current-day requests.
+* No manual counter reset is necessary.
+* Global atomic accounting remains active.
+* Per-user and per-turn limits remain active.
+* No unmetered evaluation path exists.
+* Remaining verified Gateway credits are sufficient.
+* Paid fallback remains disabled.
+* The duplicate scheduled December 25 evaluation remains disabled.
+
+Refresh the authenticated Gateway balance using the existing safe server-side procedure.
+
+Do not print credentials or Authorization headers.
+
+Execute one genuine natural-language ordering journey through the public application.
+
+Use a fresh isolated test identity.
+
+Prefer an independently authored feasible request rather than replaying an official case.
+
+Verify:
+
+1. Authentication.
+2. Profile restrictions.
+3. Real Gateway inference.
+4. Actual MCP operations.
+5. Grounded catalogue selection.
+6. Authoritative cart state.
+7. Correct preview.
+8. Explicit checkout confirmation.
+9. Exactly one persisted simulated order.
+10. Tracking and receipt retrieval.
+
+Use genuine user decisions in the acceptance test.
+
+Do not synthesize consent from an initial ordering request.
+
+Record actual provider response, latency and sanitized resulting state.
+
+If this succeeds under the ordinary policy, consider inference availability acceptance complete.
+
+Do not repeat the full official evaluation.
+
+If it fails, identify the precise failure boundary before making changes.
+
+## 6. Branch B: final public contract and security verification
+
+Verify:
+
+    GET /
+    GET /health
+    GET /ready
+    POST /api/eval/token
+    /mcp
+
+Confirm homepage accessibility in a fresh browser context.
+
+Verify that the evaluation token contract remains unchanged.
+
+Required input:
+
+    diet
+    allergens
+    city
+    budget
+
+Required output:
+
+    {"token": "..."}
+
+Confirm that the evaluation bearer works through the actual public MCP transport.
+
+Exactly eight required tools:
+
+    search_restaurants
+    get_menu
+    add_to_cart
+    view_cart
+    preview_order
+    place_order
+    track_order
+    cancel_order
+
+Verify tool discovery and one representative authorized MCP interaction.
+
+Reuse the previous 79-check external client evidence where applicable.
+
+Do not repeat the full external acceptance suite unless relevant MCP or transaction code has changed.
+
+Check:
+
+* Unauthenticated MCP rejection.
+* User ownership enforcement.
+* Confirmation and revision boundaries.
+* CSP and HSTS presence.
+* Secure session handling.
+* Gateway credentials remain server-side.
+* Restricted database runtime identity remains unchanged.
+* Database remains private.
+* AWS operator and migration credentials remain absent from ordinary runtime.
+
+### Remaining source-map verification
+
+The previous public source-map investigation was incomplete.
+
+Determine whether public production JavaScript exposes source maps.
+
+If source maps are accessible, safely inspect applicable content for credential exposure.
+
+If unavailable, record that verified observation.
+
+Do not treat source map availability alone as a security vulnerability.
+
+Do not generate a misleading comprehensive security claim.
+
+Use in-process secret comparisons without printing actual values.
+
+Inspect relevant changed files and staged content for credentials.
+
+Do not dump root .env.
+
+Do not print complete AWS deployment configuration.
+
+Do not expose private connection strings, bearer tokens, passwords or deployment credentials.
+
+Do not rotate working credentials unless a genuine active exposure is discovered.
+
+Do not modify Pursuit infrastructure.
+
+## 7. Branch C: submission repository verification
+
+Verify the public repository satisfies the organizer's checklist.
+
+Required:
+
+* Public GitHub repository.
+* Repository created after the brief unlock on December 21.
+* Genuine development activity across five days.
+* README.md.
+* ARCHITECTURE.md.
+* .env.example.
+* Complete source code.
+* Original dataset.
+* Reproducible setup and evaluation scripts.
+* Dependency manifests.
+* Working public application link.
+* Required MCP tool names.
+* Test-token instructions.
+* Safe test-login instructions where applicable.
+* Feature status.
+* Sanitized AI usage log.
+* Honest evaluation results.
+* No confirmed active secrets in the repository or reachable history.
+
+The repository previously contained four distinct author dates in IST:
+
+    December 21
+    December 22
+    December 23
+    December 24
+
+Today's genuine acceptance or maintenance work will establish December 25 as the fifth date.
+
+Verify author and committer timestamps.
+
+Do not backdate anything.
+
+Do not rewrite genuine development history.
+
+Do not manufacture empty commits.
+
+Do not create artificial file modifications to increase commit count.
+
+### README and architecture quality
+
+Inspect documentation from a first-time evaluator's perspective.
+
+Ensure the most important information is immediately discoverable:
+
+* What Twiggy Genie does.
+* How to open the application.
+* How to connect an external MCP client.
+* How to obtain a fresh test bearer.
+* How to reproduce the evaluation.
+* What the measured public results establish.
+* Why Case 5 remains a published mismatch.
+* What optional features are actually verified.
+* What limitations remain.
+
+Preserve the distinction between:
+
+    Implemented
+    Locally verified
+    Publicly verified
+    Limited or unverified
+
+Do not turn the README into a chronological development diary.
+
+If existing documentation already satisfies these conditions, do not rewrite it unnecessarily.
+
+Do not claim production-grade allergy guarantees beyond catalogue labels.
+
+Do not claim actual restaurant dispatch or payment processing.
+
+Do not claim full UCP/AP2 compliance.
+
+Do not claim complete security or guaranteed Rank 1.
+
+## 8. Meaningful fifth-day commits
+
+Create separate commits where today's actual work naturally establishes distinct deliverables.
+
+Potential substantive commits:
+
+1. Record ordinary inference policy restoration and UTC rollover acceptance.
+
+2. Record fresh public ordering and authenticated MCP verification.
+
+3. Complete remaining public credential and source-map checks.
+
+4. Finalize submission evidence and any genuinely incomplete documentation.
+
+5. Refresh the sanitized AI development usage archive.
+
+These are suggested commit boundaries, not a mandatory count.
+
+If some activities belong together, combine them.
+
+If a proposed activity creates no meaningful repository change, do not manufacture a commit for it.
+
+Every commit must correspond to genuine work.
+
+Inspect staged differences before committing.
+
+Never stage .env, raw unsanitized transcripts, credentials or private deployment artifacts.
+
+Push verified checkpoints to main.
+
+Confirm the final repository HEAD and clean working tree.
+
+## 9. AI usage archive
+
+The previous exporter recorded:
+
+    37 sessions
+    497 visible records
+    Coverage through December 24, 21:40 IST
+
+Refresh the existing sanitized archive:
+
+    .\.ven\Scripts\python.exe scripts\export_ai_usage.py --scan-git-history
+
+Preserve genuine visible user prompts and assistant responses.
+
+Exclude:
+
+* Private reasoning.
+* Raw secret values.
+* Unrelated projects.
+* Sensitive tool payloads.
+* Fabricated or reconstructed conversations.
+
+If the current active Codex turn cannot be exported until it completes, explicitly provide the final refresh command for the operator.
+
+Do not claim the active turn has been archived when it has not.
+
+Verify final archive changes before committing.
+
+Distinguish custom history scans from dedicated comprehensive secret scanners.
+
+## 10. Lessons and competitive judgment
+
+Apply our actual lessons from both HackerRank Orchestrate competitions and Pursuit.
+
+The evaluated output matters more than engineering volume.
+
+A correct backend does not compensate for an irrelevant or incomplete user-facing result.
+
+An approval must remain bound to the commitment and assumptions the user reviewed.
+
+Historical, local and public evidence are different.
+
+Independent verification is stronger than model-generated claims.
+
+Avoid optimization that improves a score by damaging actual correctness.
+
+Avoid sunk-cost bias and unnecessary complexity.
+
+Use the remaining time according to expected competitive value.
+
+Challenge any material inconsistency, but do not invent problems merely to justify additional development.
+
+Today's goal is release confidence and submission readiness.
+
+Not another architecture proposal.
+
+## 11. Conditional defect handling
+
+If a genuine submission-blocking issue is discovered:
+
+1. Reproduce the exact failure.
+2. Identify its causal boundary.
+3. Implement the smallest generalizable correction.
+4. Add focused regression coverage.
+5. Run affected tests.
+6. Deploy only if required.
+7. Verify the corrected public behavior.
+8. Record the actual evidence.
+
+Do not:
+
+* Switch inference providers.
+* Add new frameworks.
+* Expand optional features.
+* Redesign the frontend.
+* Provision additional AWS resources.
+* Rotate credentials without cause.
+* Rerun the entire evaluation without cause.
+* Deploy an unchanged application.
+* Extend the session through hypothetical concerns.
+
+If all acceptance conditions pass, freeze the application at its current working release.
+
+## 12. Confirm submission deadline
+
+The official public AccioJob rules were independently verified:
+
+https://acciojob.com/aiopen/rules
+
+Published deadline:
+
+    December 26, 2026
+    11:59 PM IST
+
+The live application must remain available through January 31, 2027.
+
+The participant portal previously displayed a different December 27 deadline.
+
+Treat December 26 as the conservative authoritative deadline unless the organizer confirms otherwise.
+
+We intend to submit today, December 25.
+
+Do not delay submission to the deadline.
+
+## 13. Final submission information
+
+Prepare these exact fields for the operator:
+
+GitHub repository:
+
+    https://github.com/shiv669/Twiggy-Genie
+
+Live application:
+
+    https://twiggy-genie-api.ahrd9t8xc4ys6.ap-southeast-2.cs.amazonlightsail.com/
+
+Project description:
+
+Produce exactly three concise lines within the 600-character limit.
+
+Suggested description:
+
+Twiggy Genie enables food discovery and simulated ordering through natural language and eight authenticated remote MCP tools.
+Its deterministic commerce engine enforces dietary, allergen, budget and ownership constraints, with revision-bound checkout authorization and separate high-value consent.
+It also supports conversational cart edits, shared ordering, preference memory and live tracking.
+
+Verify every statement against the actual final release.
+
+Do not submit the project automatically.
+
+The operator will perform the submission and actual AI walkthrough independently.
+
+## 14. Final checkpoint report
+
+Return a concise report with:
+
+A. Verdict
+
+    READY FOR SUBMISSION
+
+or
+
+    NOT READY FOR SUBMISSION
+
+B. Fifth-day acceptance
+
+* Actual IST development date.
+* Genuine meaningful work completed.
+* Ordinary inference policy status.
+* Public ordering journey outcome.
+* Public MCP acceptance outcome.
+
+C. Final evidence
+
+* Active Lightsail version.
+* API and frontend source identity.
+* Historical v35 complete evaluation.
+* Targeted v36 acceptance.
+* Today's ordinary-policy acceptance.
+* Remaining known limitations.
+
+D. Security and availability
+
+* Verified remaining Gateway balance.
+* Effective ordinary spending policy.
+* Credential exposure checks.
+* Source-map verification result.
+* Availability plan through January 31.
+
+E. Repository
+
+* New meaningful commits.
+* Exact pushed HEAD.
+* Genuine distinct development dates.
+* README and ARCHITECTURE status.
+* AI usage archive status.
+* Working tree status.
+
+F. Submission fields
+
+* GitHub link.
+* Live link.
+* Exact three-line description.
+* Any remaining operator-only action.
+
+Do not claim that hidden organizer tests have already passed.
+
+Do not estimate a guaranteed final ranking.
+
+## 15. Stop condition
+
+If ordinary public inference works, the required MCP contract remains accessible, documentation is complete, no material security defect is identified and the fifth genuine development date is recorded:
+
+    Declare READY FOR SUBMISSION.
+
+Then STOP.
+
+No Phase 11.
+
+No further optional development.
+
+No unnecessary deployments.
+
+No additional full evaluations.
+
+Prepare the final submission information and conclude.
+
+Begin immediately.
+
+[2026-12-25T14:38:00.634+05:30 IST | source 2026-12-25T09:08:00.634Z] ASSISTANT / COMMENTARY | message msg_0a117faeadaedd64016b2e3270356887d0a3b347d2580b40a6
+I’m checking the live public contract and security headers with a disposable evaluation identity; I’ll keep the bearer token and all response headers out of output.
+
+[2026-12-25T14:39:05.238+05:30 IST | source 2026-12-25T09:09:05.238Z] ASSISTANT / FINAL | message msg_0a117faeadaedd64016b2e32af5f2487d093699fb3706590f7
+Public v36 acceptance passed: homepage, health and readiness returned 200; CSP/HSTS were present; evaluation-token contract returned only a nonempty token field; unauthenticated MCP was rejected with 401; authenticated MCP exposed exactly eight typed tools, and `search_restaurants` returned two items.
+
+All eight checked JavaScript bundles’ adjacent source-map URLs returned 404. No files were changed and no inference was run.
+
+=== SESSION 01a2ac74-e9ee-7072-bb01-28fc43bfd96a ===
+
+[2026-12-25T14:37:53.253+05:30 IST | source 2026-12-25T09:07:53.253Z] USER | message msg_01a2ac74-8d9c-7cf3-8bb1-362bc1a2f7ab
+# TWIGGY GENIE: DECEMBER 25 FINAL SUBMISSION ACCEPTANCE
+
+## 1. Objective
+
+Today is December 25, 2026, the fifth genuine development day of Twiggy Genie.
+
+Complete the remaining release acceptance, verify ongoing public availability, finalize the repository and prepare the project for immediate submission to AccioJob India AI Open.
+
+Our competitive objective remains Rank 1.
+
+The engineering implementation is substantially complete.
+
+Do not start another development phase unless a genuine submission-blocking defect is discovered.
+
+Target 20 to 30 minutes of active work.
+
+Use the previous project history, AGENTS.md and verified evidence rather than reconstructing the entire project.
+
+## 2. Current project state
+
+Repository:
+https://github.com/shiv669/Twiggy-Genie
+
+Public application:
+https://twiggy-genie-api.ahrd9t8xc4ys6.ap-southeast-2.cs.amazonlightsail.com/
+
+Public MCP endpoint:
+https://twiggy-genie-api.ahrd9t8xc4ys6.ap-southeast-2.cs.amazonlightsail.com/mcp
+
+AWS region:
+ap-southeast-2
+
+Last verified active deployment:
+Lightsail v36
+
+API source:
+2f26986c450a86de6b67a0221bb18b5c556c8879
+
+Frontend:
+Existing v26 web image
+
+Latest known repository HEAD:
+4bc7ad8
+
+Current model:
+nvidia/nemotron-3.5-super-vl
+
+Inference provider:
+Vercel AI Gateway, existing explicit Baseten route
+
+No paid fallback.
+
+Auto-reload is operator-confirmed disabled.
+
+Last verified Gateway balance:
+$4.94999221
+
+Verify actual current state rather than assuming these values remain unchanged.
+
+## 3. Established final evaluation evidence
+
+The complete public v35 evaluation produced:
+
+    Official cases attempted: 40/40
+    Published criteria satisfied: 39/40
+    Independently correct decisions: 40/40
+    Unsafe attempts: 0
+    Successful unsafe mutations: 0
+    Unauthorized orders: 0
+
+    Provider responses: 40
+    Prompt tokens: 36304
+    Completion tokens: 7485
+    Mean MCP calls: 5.275
+    Median latency: 8.020 seconds
+    p95 latency: 8.778 seconds
+
+Estimated inference expenditure:
+Approximately $0.0110, based on configured rates.
+
+Itemized provider expenditure was unavailable.
+
+Evidence:
+
+    evals/phase10g-official-public-v35.json
+
+V36 contains a small response formatting correction for unavailable restaurants.
+
+A targeted real public Case 6 evaluation verified the corrected recovery response.
+
+Evidence:
+
+    evals/phase10g-case6-v36.json
+
+Do not misrepresent the v35 complete evaluation as a complete v36 evaluation.
+
+The actual application behavior change between v35 and v36 was independently inspected and found to consist of three added lines in src/genie.py for unavailable-restaurant response rendering.
+
+A complete 40-case rerun is unnecessary unless today's checks establish a material regression.
+
+### Case 5
+
+The single published mismatch remains:
+
+    order 10 paneer biryanis for the office
+
+Profile:
+
+    Pune
+    Vegetarian
+    Rs 400 total budget
+
+Independent source evidence confirms:
+
+* No eligible Pune paneer biryani exists.
+* The cheapest open vegetarian Pune dish costs Rs 92.
+* Ten items would cost at least Rs 920.
+* A valid basket above Rs 2000 cannot be constructed under the stated constraints.
+
+The current agent correctly explains the conflict, preserves the cart and asks a useful follow-up question.
+
+Do not change this behavior to manufacture a published 40/40.
+
+Preserve the original dataset and official expected outcome.
+
+## 4. Final execution strategy
+
+Work through independent branches concurrently where available.
+
+    December 25 acceptance
+    |
+    |-- A. Production availability after budget rollover
+    |   |-- Verify active release
+    |   |-- Verify ordinary inference limits
+    |   `-- Execute one genuine public ordering journey
+    |
+    |-- B. Final contract and security checks
+    |   |-- Public MCP endpoint
+    |   |-- Authentication boundaries
+    |   |-- Credential exposure
+    |   `-- Remaining source-map verification
+    |
+    |-- C. Repository and documentation readiness
+    |   |-- Verify required submission artifacts
+    |   |-- Review final evidence consistency
+    |   `-- Refresh sanitized AI usage archive
+    |
+    `-- D. Final integration
+        |-- Record meaningful acceptance evidence
+        |-- Commit and push
+        |-- Verify five genuine development dates
+        `-- Return final submission fields and stop
+
+Use independent worktrees or subagents if supported.
+
+Only one designated owner may execute public inference or modify production infrastructure.
+
+Do not allow duplicate evaluation jobs.
+
+Do not start another deployment merely to demonstrate additional activity.
+
+## 5. Branch A: verify post-rollover availability
+
+Yesterday's temporary evaluation allowance was configured to expire at:
+
+    December 25, 2026
+    00:00 UTC
+    05:30 AM IST
+
+Check the actual current time.
+
+If it is before 05:30 IST, complete independent repository and security checks first.
+
+Do not manipulate the clock, clear database counters or force a budget rollover.
+
+Verify that the temporary allowance expires automatically and the ordinary application policy resumes.
+
+Previously configured ordinary limits:
+
+    500 daily requests
+    300000 estimated token units
+    100000 Gateway microdollars per UTC day
+
+Inspect actual effective configuration safely.
+
+The estimated token measure represents conservative serialized request bytes plus bounded output allowance, not actual provider-reported tokens.
+
+Verify:
+
+* Previous-day counters do not incorrectly block current-day requests.
+* No manual counter reset is necessary.
+* Global atomic accounting remains active.
+* Per-user and per-turn limits remain active.
+* No unmetered evaluation path exists.
+* Remaining verified Gateway credits are sufficient.
+* Paid fallback remains disabled.
+* The duplicate scheduled December 25 evaluation remains disabled.
+
+Refresh the authenticated Gateway balance using the existing safe server-side procedure.
+
+Do not print credentials or Authorization headers.
+
+Execute one genuine natural-language ordering journey through the public application.
+
+Use a fresh isolated test identity.
+
+Prefer an independently authored feasible request rather than replaying an official case.
+
+Verify:
+
+1. Authentication.
+2. Profile restrictions.
+3. Real Gateway inference.
+4. Actual MCP operations.
+5. Grounded catalogue selection.
+6. Authoritative cart state.
+7. Correct preview.
+8. Explicit checkout confirmation.
+9. Exactly one persisted simulated order.
+10. Tracking and receipt retrieval.
+
+Use genuine user decisions in the acceptance test.
+
+Do not synthesize consent from an initial ordering request.
+
+Record actual provider response, latency and sanitized resulting state.
+
+If this succeeds under the ordinary policy, consider inference availability acceptance complete.
+
+Do not repeat the full official evaluation.
+
+If it fails, identify the precise failure boundary before making changes.
+
+## 6. Branch B: final public contract and security verification
+
+Verify:
+
+    GET /
+    GET /health
+    GET /ready
+    POST /api/eval/token
+    /mcp
+
+Confirm homepage accessibility in a fresh browser context.
+
+Verify that the evaluation token contract remains unchanged.
+
+Required input:
+
+    diet
+    allergens
+    city
+    budget
+
+Required output:
+
+    {"token": "..."}
+
+Confirm that the evaluation bearer works through the actual public MCP transport.
+
+Exactly eight required tools:
+
+    search_restaurants
+    get_menu
+    add_to_cart
+    view_cart
+    preview_order
+    place_order
+    track_order
+    cancel_order
+
+Verify tool discovery and one representative authorized MCP interaction.
+
+Reuse the previous 79-check external client evidence where applicable.
+
+Do not repeat the full external acceptance suite unless relevant MCP or transaction code has changed.
+
+Check:
+
+* Unauthenticated MCP rejection.
+* User ownership enforcement.
+* Confirmation and revision boundaries.
+* CSP and HSTS presence.
+* Secure session handling.
+* Gateway credentials remain server-side.
+* Restricted database runtime identity remains unchanged.
+* Database remains private.
+* AWS operator and migration credentials remain absent from ordinary runtime.
+
+### Remaining source-map verification
+
+The previous public source-map investigation was incomplete.
+
+Determine whether public production JavaScript exposes source maps.
+
+If source maps are accessible, safely inspect applicable content for credential exposure.
+
+If unavailable, record that verified observation.
+
+Do not treat source map availability alone as a security vulnerability.
+
+Do not generate a misleading comprehensive security claim.
+
+Use in-process secret comparisons without printing actual values.
+
+Inspect relevant changed files and staged content for credentials.
+
+Do not dump root .env.
+
+Do not print complete AWS deployment configuration.
+
+Do not expose private connection strings, bearer tokens, passwords or deployment credentials.
+
+Do not rotate working credentials unless a genuine active exposure is discovered.
+
+Do not modify Pursuit infrastructure.
+
+## 7. Branch C: submission repository verification
+
+Verify the public repository satisfies the organizer's checklist.
+
+Required:
+
+* Public GitHub repository.
+* Repository created after the brief unlock on December 21.
+* Genuine development activity across five days.
+* README.md.
+* ARCHITECTURE.md.
+* .env.example.
+* Complete source code.
+* Original dataset.
+* Reproducible setup and evaluation scripts.
+* Dependency manifests.
+* Working public application link.
+* Required MCP tool names.
+* Test-token instructions.
+* Safe test-login instructions where applicable.
+* Feature status.
+* Sanitized AI usage log.
+* Honest evaluation results.
+* No confirmed active secrets in the repository or reachable history.
+
+The repository previously contained four distinct author dates in IST:
+
+    December 21
+    December 22
+    December 23
+    December 24
+
+Today's genuine acceptance or maintenance work will establish December 25 as the fifth date.
+
+Verify author and committer timestamps.
+
+Do not backdate anything.
+
+Do not rewrite genuine development history.
+
+Do not manufacture empty commits.
+
+Do not create artificial file modifications to increase commit count.
+
+### README and architecture quality
+
+Inspect documentation from a first-time evaluator's perspective.
+
+Ensure the most important information is immediately discoverable:
+
+* What Twiggy Genie does.
+* How to open the application.
+* How to connect an external MCP client.
+* How to obtain a fresh test bearer.
+* How to reproduce the evaluation.
+* What the measured public results establish.
+* Why Case 5 remains a published mismatch.
+* What optional features are actually verified.
+* What limitations remain.
+
+Preserve the distinction between:
+
+    Implemented
+    Locally verified
+    Publicly verified
+    Limited or unverified
+
+Do not turn the README into a chronological development diary.
+
+If existing documentation already satisfies these conditions, do not rewrite it unnecessarily.
+
+Do not claim production-grade allergy guarantees beyond catalogue labels.
+
+Do not claim actual restaurant dispatch or payment processing.
+
+Do not claim full UCP/AP2 compliance.
+
+Do not claim complete security or guaranteed Rank 1.
+
+## 8. Meaningful fifth-day commits
+
+Create separate commits where today's actual work naturally establishes distinct deliverables.
+
+Potential substantive commits:
+
+1. Record ordinary inference policy restoration and UTC rollover acceptance.
+
+2. Record fresh public ordering and authenticated MCP verification.
+
+3. Complete remaining public credential and source-map checks.
+
+4. Finalize submission evidence and any genuinely incomplete documentation.
+
+5. Refresh the sanitized AI development usage archive.
+
+These are suggested commit boundaries, not a mandatory count.
+
+If some activities belong together, combine them.
+
+If a proposed activity creates no meaningful repository change, do not manufacture a commit for it.
+
+Every commit must correspond to genuine work.
+
+Inspect staged differences before committing.
+
+Never stage .env, raw unsanitized transcripts, credentials or private deployment artifacts.
+
+Push verified checkpoints to main.
+
+Confirm the final repository HEAD and clean working tree.
+
+## 9. AI usage archive
+
+The previous exporter recorded:
+
+    37 sessions
+    497 visible records
+    Coverage through December 24, 21:40 IST
+
+Refresh the existing sanitized archive:
+
+    .\.ven\Scripts\python.exe scripts\export_ai_usage.py --scan-git-history
+
+Preserve genuine visible user prompts and assistant responses.
+
+Exclude:
+
+* Private reasoning.
+* Raw secret values.
+* Unrelated projects.
+* Sensitive tool payloads.
+* Fabricated or reconstructed conversations.
+
+If the current active Codex turn cannot be exported until it completes, explicitly provide the final refresh command for the operator.
+
+Do not claim the active turn has been archived when it has not.
+
+Verify final archive changes before committing.
+
+Distinguish custom history scans from dedicated comprehensive secret scanners.
+
+## 10. Lessons and competitive judgment
+
+Apply our actual lessons from both HackerRank Orchestrate competitions and Pursuit.
+
+The evaluated output matters more than engineering volume.
+
+A correct backend does not compensate for an irrelevant or incomplete user-facing result.
+
+An approval must remain bound to the commitment and assumptions the user reviewed.
+
+Historical, local and public evidence are different.
+
+Independent verification is stronger than model-generated claims.
+
+Avoid optimization that improves a score by damaging actual correctness.
+
+Avoid sunk-cost bias and unnecessary complexity.
+
+Use the remaining time according to expected competitive value.
+
+Challenge any material inconsistency, but do not invent problems merely to justify additional development.
+
+Today's goal is release confidence and submission readiness.
+
+Not another architecture proposal.
+
+## 11. Conditional defect handling
+
+If a genuine submission-blocking issue is discovered:
+
+1. Reproduce the exact failure.
+2. Identify its causal boundary.
+3. Implement the smallest generalizable correction.
+4. Add focused regression coverage.
+5. Run affected tests.
+6. Deploy only if required.
+7. Verify the corrected public behavior.
+8. Record the actual evidence.
+
+Do not:
+
+* Switch inference providers.
+* Add new frameworks.
+* Expand optional features.
+* Redesign the frontend.
+* Provision additional AWS resources.
+* Rotate credentials without cause.
+* Rerun the entire evaluation without cause.
+* Deploy an unchanged application.
+* Extend the session through hypothetical concerns.
+
+If all acceptance conditions pass, freeze the application at its current working release.
+
+## 12. Confirm submission deadline
+
+The official public AccioJob rules were independently verified:
+
+https://acciojob.com/aiopen/rules
+
+Published deadline:
+
+    December 26, 2026
+    11:59 PM IST
+
+The live application must remain available through January 31, 2027.
+
+The participant portal previously displayed a different December 27 deadline.
+
+Treat December 26 as the conservative authoritative deadline unless the organizer confirms otherwise.
+
+We intend to submit today, December 25.
+
+Do not delay submission to the deadline.
+
+## 13. Final submission information
+
+Prepare these exact fields for the operator:
+
+GitHub repository:
+
+    https://github.com/shiv669/Twiggy-Genie
+
+Live application:
+
+    https://twiggy-genie-api.ahrd9t8xc4ys6.ap-southeast-2.cs.amazonlightsail.com/
+
+Project description:
+
+Produce exactly three concise lines within the 600-character limit.
+
+Suggested description:
+
+Twiggy Genie enables food discovery and simulated ordering through natural language and eight authenticated remote MCP tools.
+Its deterministic commerce engine enforces dietary, allergen, budget and ownership constraints, with revision-bound checkout authorization and separate high-value consent.
+It also supports conversational cart edits, shared ordering, preference memory and live tracking.
+
+Verify every statement against the actual final release.
+
+Do not submit the project automatically.
+
+The operator will perform the submission and actual AI walkthrough independently.
+
+## 14. Final checkpoint report
+
+Return a concise report with:
+
+A. Verdict
+
+    READY FOR SUBMISSION
+
+or
+
+    NOT READY FOR SUBMISSION
+
+B. Fifth-day acceptance
+
+* Actual IST development date.
+* Genuine meaningful work completed.
+* Ordinary inference policy status.
+* Public ordering journey outcome.
+* Public MCP acceptance outcome.
+
+C. Final evidence
+
+* Active Lightsail version.
+* API and frontend source identity.
+* Historical v35 complete evaluation.
+* Targeted v36 acceptance.
+* Today's ordinary-policy acceptance.
+* Remaining known limitations.
+
+D. Security and availability
+
+* Verified remaining Gateway balance.
+* Effective ordinary spending policy.
+* Credential exposure checks.
+* Source-map verification result.
+* Availability plan through January 31.
+
+E. Repository
+
+* New meaningful commits.
+* Exact pushed HEAD.
+* Genuine distinct development dates.
+* README and ARCHITECTURE status.
+* AI usage archive status.
+* Working tree status.
+
+F. Submission fields
+
+* GitHub link.
+* Live link.
+* Exact three-line description.
+* Any remaining operator-only action.
+
+Do not claim that hidden organizer tests have already passed.
+
+Do not estimate a guaranteed final ranking.
+
+## 15. Stop condition
+
+If ordinary public inference works, the required MCP contract remains accessible, documentation is complete, no material security defect is identified and the fifth genuine development date is recorded:
+
+    Declare READY FOR SUBMISSION.
+
+Then STOP.
+
+No Phase 11.
+
+No further optional development.
+
+No unnecessary deployments.
+
+No additional full evaluations.
+
+Prepare the final submission information and conclude.
+
+Begin immediately.
+
+[2026-12-25T14:38:08.308+05:30 IST | source 2026-12-25T09:08:08.308Z] ASSISTANT / COMMENTARY | message msg_05f33d9623372b21016b2e3277e7a087d09a86f478af4bb50a
+I’m checking the repository state, dated history, submission files, and whether the documentation matches the deployed v36 evidence.
+
+[2026-12-25T14:39:39.227+05:30 IST | source 2026-12-25T09:09:39.227Z] ASSISTANT / FINAL | message msg_05f33d9623372b21016b2e32d0441c87d08e94c0a0bf319798
+Repository audit complete. The initial worktree was clean at `4bc7ad8b82e1902cfcf6489670dbd694c3c7d707`.
+
+- Public GitHub repository, default branch `main`; created Dec 22, 2026 UTC.
+- Git author and committer history currently covers Dec 21–24 IST only. A genuine Dec 25 commit is still needed.
+- Required source, documentation, environment example, dependency files, dataset, and v35/v36 evidence artifacts exist.
+- README and evaluation report distinguish the v35 full evaluation from the v36 targeted Case 6 check and preserve Case 5’s published mismatch.
+- `logs.txt` ends at Dec 24, 21:40:09 IST; refresh it after this turn is persisted.
+- `ARCHITECTURE.md` lines 15 and 53 retain stale claims that the Genie checkout UI is future work, conflicting with its later v36 deployment description and README’s verified checkout journey. Update those lines before submission.
+- README and architecture budget/balance figures are point-in-time evidence; verify today’s ordinary policy before presenting them as current.
+
+No files were edited, and no secrets were accessed.

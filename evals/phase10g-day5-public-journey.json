@@ -1,0 +1,76 @@
+{
+  "generated_at_utc": "2026-12-25T09:15:59.578Z",
+  "release": {
+    "lightsail_version": 36,
+    "api_source": "2f26986c450a86de6b67a0221bb18b5c556c8879",
+    "web_image": "v26 reused"
+  },
+  "public_url": "https://twiggy-genie-api.ahrd9t8xc4ys6.ap-southeast-2.cs.amazonlightsail.com",
+  "provider_model": "Vercel AI Gateway / nvidia/nemotron-3.5-super-vl",
+  "ordinary_limits": {
+    "requests_per_utc_day": 500,
+    "estimated_tokens": 300000,
+    "gateway_microdollars": 100000
+  },
+  "profile_verified": true,
+  "real_inference_request": true,
+  "selected_dish": "Masala Dosa (Large)",
+  "review_visible": true,
+  "explicit_confirmation_clicked": true,
+  "order_status": "PLACED",
+  "persisted_receipt_items": 1,
+  "tracking_sse_connected": true,
+  "reload_recovered_receipt": true,
+  "mobile_layout": {
+    "width": 390,
+    "viewport": 390
+  },
+  "page_error_types": [],
+  "screenshot_paths": [
+    "F:\\Shivam\\twiggy genie\\evals\\screenshots\\day5-public-review.png",
+    "F:\\Shivam\\twiggy genie\\evals\\screenshots\\day5-public-order.png",
+    "F:\\Shivam\\twiggy genie\\evals\\screenshots\\day5-public-mobile.png"
+  ],
+  "journey_seconds": 16,
+  "visible_trace_entries": 15,
+  "tool_check_count": 14,
+  "planning_entries": 1,
+  "public_endpoint_checks": {
+    "GET /": 200,
+    "GET /health": 200,
+    "GET /ready": 200,
+    "csp_present": true,
+    "hsts_present": true
+  },
+  "mcp_acceptance": {
+    "unauthenticated_initialize_status": 401,
+    "eval_token_contract": "200 with exactly a nonempty token field; bearer not retained in artifact",
+    "protocol": "2026-07-28 Streamable HTTP",
+    "required_tools": [
+      "search_restaurants",
+      "get_menu",
+      "add_to_cart",
+      "view_cart",
+      "preview_order",
+      "place_order",
+      "track_order",
+      "cancel_order"
+    ],
+    "authenticated_search_restaurants": "ok; limit 2 returned 2 items"
+  },
+  "sampled_source_maps": {
+    "homepage_referenced_javascript_assets": 8,
+    "adjacent_map_urls_returned_404": 8,
+    "scope": "sampled homepage bundle set"
+  },
+  "gateway_balance_usd_observed": 4.94941281,
+  "gateway_balance_is_point_in_time": true,
+  "runtime_boundary": {
+    "database_runtime_identity": "twiggy_app",
+    "production_mode": true,
+    "tls_certificate_verification": "verify-full enforced by runtime",
+    "migration_and_operator_credentials_present": false,
+    "gateway_credential_server_side_present": true,
+    "provider_fallback": "none"
+  }
+}
