@@ -1,4 +1,87 @@
 # Architecture
+## Deployed system
+
+The public Lightsail service routes the Next.js server and FastAPI API through one HTTPS entry point. Next.js uses a server-side same-origin proxy for authenticated browser requests. FastAPI authenticates requests, runs deterministic commerce-domain operations against private PostgreSQL, and serves the official Streamable HTTP MCP SDK. Genie calls the same authenticated MCP tools; only intent extraction and bounded planning use the configured server-side Vercel AI Gateway route. PostgreSQL reservations bound model use across users. The current API is v36; the web image is reused from v26.
+
+```mermaid
+flowchart LR
+    U[Reviewer or user browser] -->|HTTPS, session cookie| EDGE[Lightsail public HTTPS entry]
+    MCPCLIENT[External MCP client] -->|Streamable HTTP, bearer per request| EDGE
+    EDGE --> WEB[Next.js consumer server and same-origin proxy]
+    WEB -->|private service URL, authenticated API request| API[FastAPI application]
+    EDGE --> API
+    API --> AUTH[Session or bearer authentication]
+    AUTH --> DOMAIN[Commerce domain and deterministic eligibility]
+    API --> GENIE[Genie conversation and SSE service]
+    GENIE --> MCPCLIENTLOCAL[Official Python MCP client]
+    MCPCLIENTLOCAL --> MCP[MCP SDK, bearer-authenticated tools]
+    MCP --> DOMAIN
+    DOMAIN --> DB[(Private PostgreSQL, TLS verify-full)]
+    GENIE --> BUDGET[Atomic inference budget reservation]
+    BUDGET --> DB
+    GENIE --> ADAPTER[Python inference adapter]
+    ADAPTER -->|server credential, explicit provider route| GATEWAY[Vercel AI Gateway]
+    GATEWAY --> MODEL[Nemotron via configured Baseten route]
+    API -->|health and readiness| EDGE
+```
+
+## Database entities from migrations 001-009
+
+The diagram summarizes tables and foreign-key ownership created or altered by all nine checked-in migrations. Revisions and confirmation records bind reviewed state to authenticated owners; migration 008 and 009 extend the daily budget row with neuron and Gateway-cost counters.
+
+```mermaid
+erDiagram
+    users ||--|| user_profiles : owns
+    users ||--o{ auth_sessions : authenticates
+    users ||--o{ carts : owns
+    carts ||--o{ cart_items : contains
+    restaurants ||--o{ dishes : offers
+    dishes ||--o{ cart_items : selected
+    carts ||--o{ order_previews : reviewed
+    users ||--o{ order_previews : requests
+    order_previews ||--o| high_value_confirmations : requires
+    users ||--o{ high_value_confirmations : acknowledges
+    users ||--o{ orders : owns
+    carts ||--o| orders : places
+    order_previews ||--o| orders : authorizes
+    orders ||--o{ order_items : snapshots
+    dishes ||--o{ order_items : referenced_by
+    orders ||--o{ order_status_history : records
+    users ||--o{ genie_conversations : owns
+    genie_conversations ||--o{ genie_turns : contains
+    genie_conversations ||--o{ genie_messages : stores
+    genie_turns ||--o{ genie_messages : associates
+    genie_turns ||--o{ genie_events : emits
+    genie_conversations ||--o{ genie_events : records
+    genie_conversations ||--o{ genie_consents : binds
+    users ||--o{ genie_consents : authorizes
+    users ||--o| genie_preference_settings : configures
+    users ||--o{ order_groups : owns
+    order_groups ||--o{ order_group_members : includes
+    users ||--o{ order_group_members : joins
+    order_groups ||--o{ order_group_invites : invites
+    users ||--o{ order_group_invites : creates
+    order_groups ||--o{ order_group_items : collects
+    order_group_members ||--o{ order_group_items : contributes
+    dishes ||--o{ order_group_items : selects
+    order_groups ||--o{ group_order_previews : reviews
+    users ||--o{ group_order_previews : owns_review
+    group_order_previews ||--o| group_high_value_confirmations : requires
+    users ||--o{ group_high_value_confirmations : acknowledges
+    order_groups ||--o{ orders : group_places
+    group_order_previews ||--o| orders : group_authorizes
+    genie_inference_daily_budget {
+        date usage_day PK
+        int request_count
+        bigint estimated_tokens
+        bigint estimated_neurons
+        bigint estimated_gateway_microdollars
+        json provider_counts
+        timestamptz updated_at
+    }
+```
+
+`users` is the ownership root. `order_group_members` is keyed by `(group_id,user_id)` and `order_group_items` references that membership, so a group contribution is tied to a member. `orders` has a checked personal-or-group source: personal rows reference a cart and preview, group rows reference a group and group preview. The budget table is global per UTC day, not user-owned; per-user and per-turn limits are enforced by application logic. `restaurants` and `dishes` are shared catalogue records, not user-owned.
 
 `src/db.py` opens Psycopg connections. `src/api.py` retains Phase 1 catalogue search. `src/domain.py` holds deterministic eligibility rules. `src/commerce.py` owns authentication, carts, previews, placement and lifecycle operations. `src/server.py` validates HTTP inputs and mounts the official SDK Streamable HTTP app. `src/mcp_server.py` only adapts validated tool arguments to the same domain operations. The official source stays in `twiggy_genie_v1`; `scripts/audit.py`, `scripts/seed.py`, and `scripts/oracle.py` preserve its audit and differential tests.
 
@@ -68,14 +151,14 @@ Preview secrets remain in process memory for at most ten minutes. PostgreSQL sto
 
 Inference routes share `twiggy/inference.py`, which isolates provider request conversion and only tries explicitly configured fallbacks after bounded transient failures. `src/inference_budget.py` reserves an atomic UTC-day request and approximate token allowance in PostgreSQL before each outbound POST, including retries. Defaults are 500 requests and 300,000 estimated tokens across all users and providers. Reservations are conservative and not refunded after failure. The existing per-user turn-rate limit and per-turn model-call cap also apply. Direct MCP calls are independent of inference capacity. A credential or successful model listing does not establish production eligibility.
 
-## Local Next.js consumer application
+## Next.js consumer application
 
 `web/` is a Next.js App Router, React and TypeScript client with a warm ivory/forest-green identity. Its server-side catch-all route stores the application bearer in a `HttpOnly`, `SameSite=Strict` cookie and proxies authenticated Genie requests. The browser never receives the bearer, checkout confirmation ID, inference key or a user-selected identity. Mutation requests must present the same Origin as the app host (or the configured `WEB_ORIGIN`).
 
 Conversation streaming consumes durable SSE events and checks the turn record after disconnection. A reload during an active turn resumes observation of that existing turn; it does not submit a second message. The cart is fetched from `view_cart`. Quantity controls invoke `add_to_cart` through the authenticated MCP service with an expected revision. Order reads and cancellation use `track_order` and `cancel_order`. Preview, consent and placement stay in the existing application authorization endpoints and MCP transaction path. Stale review actions trigger a fresh review; a changed cart cannot retain prior consent.
 
-The user-facing flow is locally verified in Chromium against disposable PostgreSQL and live NVIDIA inference. A separate run uses an unavailable model ID to verify the visible provider error and unchanged cart. Receipt recovery was tested by terminating the app after MCP placement and before the conversation receipt write, restarting it, and reconciling the same order through its durable operation reference. Screenshots are written under ignored `results/genie-browser/`. The public AWS backend and database remain unchanged and do not serve this web interface.
+The user-facing flow has local Chromium acceptance against disposable PostgreSQL and live inference, plus a Dec 25 public browser acceptance on v36. Local fault tests cover an unavailable model and receipt reconciliation after process restart. Public acceptance evidence is in `evals/phase10g-day5-public-journey.json`; local screenshots are written under ignored `results/genie-browser/`. The deployed Lightsail service serves this consumer interface and FastAPI API through the same public HTTPS entry point.
 
 ## Phase 8B consumer capabilities
 
-Migration `004_consumer_features.sql` adds a user-scoped preference-memory setting. `src/preferences.py` computes a bounded summary from non-cancelled order history on demand; reset stores a cutoff and disables memory, then re-enable only sees later orders. Summaries contain no safety rules. Mixed-language input uses a deterministic normalizer as an extraction aid while retaining original text, after which the same ledger and MCP checks apply. `src/context.py` adds city-local time and optional Open-Meteo data as soft context. The authenticated order SSE endpoint observes `track_order` history through MCP, uses bounded connections, and never estimates progress in the browser.
+Migration `004_consumer_features.sql` adds a user-scoped preference-memory setting. `src/preferences.py` computes a bounded summary from non-cancelled order history on demand; reset stores a cutoff and disables memory, then re-enable only sees later orders. Summaries contain no safety rules. Mixed-language input uses a deterministic normalizer as an extraction aid while retaining original text, after which the same ledger and MCP checks apply. `src/context.py` adds city-local time and optional Open-Meteo data as soft context. The authenticated order SSE endpoint observes `track_order` history through MCP, uses bounded connections, and never estimates progress in the browser.\n\n

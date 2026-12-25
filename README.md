@@ -1,33 +1,58 @@
 # Twiggy Genie
 
-Twiggy Genie lets people find meals and place simulated orders through natural language or authenticated remote MCP.
-Deterministic commerce checks enforce profile restrictions, catalogue availability, budgets, cart revisions and separate checkout consent, independent of model suggestions.
-It also supports shared carts, order tracking and a responsive browser journey; payments and restaurant dispatch are simulated.
+Twiggy Genie supports food discovery and simulated ordering through natural language and authenticated remote MCP. Its commerce backend owns user identity, restrictions, catalogue eligibility, cart state and checkout authorization. Payment and restaurant dispatch are not connected.
 
-The original catalogue remains in `twiggy_genie_v1`. Authenticated commerce and the eight-tool remote MCP endpoint share the same PostgreSQL domain functions. Orders and delivery states are simulations; no restaurant receives them.
+## Reviewer quickstart
 
-Use Python 3.12 and PostgreSQL. Install `requirements-dev.txt` in a virtual environment. Set `DATABASE_URL` or the `PGHOST`, `PGPORT`, `PGUSER`, `PGPASSWORD`, `PGDATABASE` variables in `.env.example`.
+- **Open the consumer app:** [Twiggy Genie](https://twiggy-genie-api.ahrd9t8xc4ys6.ap-southeast-2.cs.amazonlightsail.com/). Choose sign up to create an isolated synthetic account, then sign in with the email and password you created. No shared or privileged demo account is published.
+- **Profile example:** city `Bengaluru`, diet `veg`, allergen `peanut`, default budget `₹500`. These are synthetic test values; use a fictional address.
+- **Verified journey to try:** ask for one vegetarian masala dosa in Bengaluru, without peanuts, under ₹350. Review the returned cart and preview; order placement requires an explicit confirmation. Orders are simulated.
+- **Remote MCP:** endpoint `https://twiggy-genie-api.ahrd9t8xc4ys6.ap-southeast-2.cs.amazonlightsail.com/mcp`, Streamable HTTP. Obtain an isolated bearer with the request below and send `Authorization: Bearer <token>` on every MCP request. Do not save or share the returned token.
 
-```text
-.\.ven\Scripts\python.exe scripts\audit.py
-psql -h 127.0.0.1 -p 55432 -U twiggy -d postgres -v ON_ERROR_STOP=1 -f migrations\001_init.sql
-psql -h 127.0.0.1 -p 55432 -U twiggy -d postgres -v ON_ERROR_STOP=1 -f migrations\002_commerce.sql
-.\.ven\Scripts\python.exe scripts\seed.py
-.\.ven\Scripts\python.exe -m uvicorn server:app --app-dir src --host 127.0.0.1 --port 3001 --no-access-log
-.\.ven\Scripts\python.exe -m pytest -q tests\test_phase2.py
-.\.ven\Scripts\python.exe scripts\oracle.py
-.\.ven\Scripts\python.exe scripts\mcp_smoke.py
-.\.ven\Scripts\python.exe scripts\mcp_acceptance.py
-.\.ven\Scripts\python.exe scripts\mcp_security.py
+```http
+POST https://twiggy-genie-api.ahrd9t8xc4ys6.ap-southeast-2.cs.amazonlightsail.com/api/eval/token
+Content-Type: application/json
+
+{"diet":"veg","allergens":["peanut"],"city":"Bengaluru","budget":500}
 ```
 
-For Linux deployment, install `requirements.txt` and use `python -m uvicorn server:app --app-dir src --host 0.0.0.0 --port $PORT`. Psycopg's binary extra resolves a wheel for the target platform; no Windows wheel is pinned. The deployed release uses checksum-locked migrations and the existing private database.
+The response contract is `{"token":"..."}`. In MCP Inspector or another Streamable HTTP client, set the endpoint and bearer header, initialize, call tools/list, then try search_restaurants. Required MCP tools: `search_restaurants`, `get_menu`, `add_to_cart`, `view_cart`, `preview_order`, `place_order`, `track_order`, `cancel_order`.
 
-The AWS runbook is [aws/README.md](aws/README.md). The existing `twiggy-genie-api` Lightsail service and private `twiggy-genie-db` PostgreSQL database in `ap-southeast-2` remain at one Small container replica, approximately $30/month before tax and incidental charges. Credential rotation and restricted-role migration checks completed during release; historical Lightsail records may still contain revoked credential strings. The app uses certificate-verified PostgreSQL TLS, and its runtime role cannot run migrations. The container runs as a nonroot Linux user with one Uvicorn worker.
-The container installs pinned Linux dependencies from [requirements-linux.lock](requirements-linux.lock); [requirements.txt](requirements.txt) remains the cross-platform direct dependency list.
+## Local setup
 
-The public consumer application and commerce service are available at [https://twiggy-genie-api.ahrd9t8xc4ys6.ap-southeast-2.cs.amazonlightsail.com](https://twiggy-genie-api.ahrd9t8xc4ys6.ap-southeast-2.cs.amazonlightsail.com). The authenticated MCP endpoint remains `https://twiggy-genie-api.ahrd9t8xc4ys6.ap-southeast-2.cs.amazonlightsail.com/mcp`. For MCP clients, request a fresh bearer token from `POST https://twiggy-genie-api.ahrd9t8xc4ys6.ap-southeast-2.cs.amazonlightsail.com/api/eval/token` with `{"diet":"veg","allergens":["peanut"],"city":"Bengaluru","budget":500}` and send it as `Authorization: Bearer <returned-token>` on each MCP request. Tokens create isolated simulated users; do not publish one.
+Use Python 3.12, PostgreSQL, and Node.js compatible with the Next.js version in `web/package-lock.json`. Create and configure a local database, then copy `.env.example` to `.env` and set its local PostgreSQL connection values. Do not put production credentials in local files. In PowerShell:
 
+```powershell
+py -3.12 -m venv .ven
+.\.ven\Scripts\python.exe -m pip install -r requirements-dev.txt
+Copy-Item .env.example .env
+.\.ven\Scripts\python.exe scripts\audit.py
+.\.ven\Scripts\python.exe scripts\migrate.py
+.\.ven\Scripts\python.exe scripts\seed.py
+```
+
+`scripts/migrate.py` applies every numbered migration in `migrations/` (001 through 009) under an advisory lock and verifies stored SHA-256 checksums. `scripts/seed.py` loads the checked-in catalogue into the migrated database. Start the backend in one terminal:
+
+```powershell
+.\.ven\Scripts\python.exe -m uvicorn server:app --app-dir src --host 127.0.0.1 --port 3001 --no-access-log
+```
+
+In a second terminal, install frontend dependencies and start Next.js:
+
+```powershell
+Set-Location web
+Copy-Item .env.example .env.local
+npm ci
+npm run dev
+```
+
+Open `http://localhost:3000`. The web proxy reads `GENIE_BACKEND_URL` from `web/.env.local`; the checked-in example points to `http://127.0.0.1:3001`. The local API uses the configured server-side provider, if one is supplied. See [`.env.example`](.env.example), [`web/.env.example`](web/.env.example), [the AWS runbook](aws/README.md), and [the architecture](ARCHITECTURE.md).
+
+## Current public evidence
+
+Lightsail v36 is the active API release, with the existing v26 web image. The historical complete public v35 evaluation recorded 40/40 attempts, 39/40 published outcomes, and 40/40 project-authored independent adjudications. Its only published mismatch is Case 5, whose source catalogue constraints do not admit ten Pune paneer biryanis within the stated ₹400 budget; the original expected outcome is unchanged. V36 has targeted public Case 6 evidence and a Dec 25 public browser acceptance journey; these are not a full v36 evaluation. Itemized inference cost is unknown; the v35 rate-based estimate was approximately $0.0110. See [`docs/official-evaluation.md`](docs/official-evaluation.md) and the [Dec 25 journey record](evals/phase10g-day5-public-journey.json).
+
+Feature status and scope are below. Allergy filtering uses supplied catalogue labels and cannot establish cross-contamination safety. Orders and tracking simulate a lifecycle; there is no payment processing or restaurant dispatch. Physical microphone/audio playback is not verified, and production assistant-host compatibility for the MCP App is unverified.
 ## HTTP contracts
 
 All mutating routes accept JSON and reject unknown fields. Bearer tokens go in `Authorization`, never URLs. Monetary amounts are integer rupees. Registration uses Argon2id password hashes. Sessions use random opaque tokens, stored only as SHA256 hashes, expiring after 24 hours and revocable by logout.
@@ -78,7 +103,7 @@ Statuses progress from `PLACED` to `ACCEPTED` at two minutes, `PREPARING` at fiv
 
 All tool results have `ok`, `code`, `data`, `next_action`, and `request_id`. Domain failures are structured results; malformed protocol requests stay protocol errors. Exploration does not touch carts. IDs remain distinct even when dish names match. Paging never equates an exhausted page with no feasible dish.
 
-For totals above Rs 2,000, call `preview_order`, show the exact total, then call `place_order` with `action=acknowledge_high_value`, the original confirmation ID, and `acknowledged_total_rupees`. After the server returns `high_value_confirmation_id`, call `place_order` again with both IDs. The server checks ownership, exact amount, revision, profile, expiry and current catalogue state. A future Genie interface must obtain this acknowledgment through a separate user action. An external assistant completing the protocol alone cannot prove a human approved it.
+For totals above Rs 2,000, call `preview_order`, show the exact total, then call `place_order` with `action=acknowledge_high_value`, the original confirmation ID, and `acknowledged_total_rupees`. After the server returns `high_value_confirmation_id`, call `place_order` again with both IDs. The server checks ownership, exact amount, revision, profile, expiry and current catalogue state. The consumer interface obtains this acknowledgment through a separate user action. An external assistant completing the protocol alone cannot prove a human approved it.
 
 Set `MCP_ALLOWED_HOSTS` to exact public Host header values and optionally `MCP_ALLOWED_ORIGINS` for trusted browser clients. Keep PostgreSQL credentials in environment variables. Run one server worker if legacy session support is required; the SDK stores legacy transport sessions per process. The modern protocol is sessionless. Use HTTPS at the public edge. Migrations and seeding are separate operator steps.
 
@@ -144,4 +169,4 @@ Lightsail v36 is the active API release. Its API and web image identifiers are r
 | Voice controls | Implemented; physical audio unverified | Browser and device support vary |
 | Shared group carts | Publicly verified on prior compatible release | Two-user join, shared items and owner-reviewed checkout; group high-value race not separately verified |
 | Time/weather suggestions | Implemented; weather availability limited | Weather is optional and not an ordering constraint |
-| Interactive MCP App | Locally verified in official example host | Production assistant host compatibility unverified |
+| Interactive MCP App | Locally verified in official example host | Production assistant host compatibility unverified |\n\n
